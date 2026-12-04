@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cuadrantes y Farmacias</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--c1:#2563eb;--c2:#ea580c;--ok:#16a34a;--tx:#1f2937;--mut:#6b7280;--bd:#e5e7eb;--bg:#f9fafb}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx)}
+  body{display:flex}
+  #panel{width:390px;min-width:390px;height:100%;overflow:auto;border-right:1px solid var(--bd);background:#fff;display:flex;flex-direction:column}
+  #map{flex:1;height:100%}
+  header{padding:14px 16px 8px}
+  h1{font-size:18px;margin:0}
+  header p{margin:4px 0 0;font-size:12px;color:var(--mut)}
+  .tabs{display:flex;border-bottom:1px solid var(--bd);padding:0 8px}
+  .tabs button{flex:1;border:0;background:none;padding:10px 4px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;color:var(--mut)}
+  .tabs button.on{border-color:var(--c1);color:var(--tx);font-weight:600}
+  section{padding:14px 16px}
+  input,select,textarea{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;width:100%}
+  button{font:inherit;font-size:13px;cursor:pointer}
+  .btn{padding:8px 12px;border-radius:8px;border:1px solid var(--bd);background:#fff}
+  .btn:hover{background:var(--bg)}
+  .btn.pri{background:var(--c1);border-color:var(--c1);color:#fff}
+  .btn.pri:hover{filter:brightness(.95)}
+  .btn.dan{color:#b91c1c}
+  .btn.sm{padding:4px 8px;font-size:12px}
+  .row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+  .row>*{flex:1}
+  .row>.btn{flex:none}
+  label{font-size:12px;color:var(--mut);display:block;margin:8px 0 4px}
+  .hint{font-size:12px;color:var(--mut);margin:6px 0}
+  .card{border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0;background:#fff}
+  .badge{display:inline-block;padding:3px 10px;border-radius:999px;color:#fff;font-weight:700;font-size:14px}
+  .b1{background:var(--c1)} .b2{background:var(--c2)} .b0{background:#9ca3af}
+  .big{font-size:22px;font-weight:700;margin:6px 0}
+  ul.list{list-style:none;padding:0;margin:10px 0}
+  ul.list li{border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px}
+  ul.list li .acts{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+  .farm{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--bd);font-size:13px}
+  .farm:first-of-type{border-top:0}
+  .farm .d{white-space:nowrap;font-weight:600}
+  .farm a{color:var(--c1);font-size:12px}
+  .alerta{background:#fef2f2;border:2px solid #dc2626;color:#991b1b;border-radius:10px;padding:14px;margin:10px 0;font-size:14px}
+  .alerta .t{font-size:20px;font-weight:800;margin-bottom:4px}
+  .modal{position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:5000;display:flex;align-items:center;justify-content:center;padding:16px}
+  .modal[hidden]{display:none}
+  .caja{background:#fff;border-radius:14px;padding:22px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .caja h2{margin:0 0 4px;font-size:20px}
+  .caja .btn{width:100%;margin-top:8px;padding:12px;font-size:15px;text-align:left}
+  .flota-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:#eff6ff;border-radius:8px;font-size:13px}
+  .tag{font-size:11px;background:#dcfce7;color:#166534;padding:1px 6px;border-radius:6px;margin-left:4px}
+  .cand{display:block;width:100%;text-align:left;padding:8px;border:1px solid var(--bd);border-radius:8px;background:#fff;margin-bottom:4px;font-size:13px}
+  .cand:hover{background:var(--bg)}
+  .status{font-size:12px;margin:6px 0;color:var(--mut)}
+  .status.err{color:#b91c1c}
+  .drawing{background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px;font-size:13px;margin:8px 0}
+  hr{border:0;border-top:1px solid var(--bd);margin:14px 0}
+  .pin{background:var(--ok);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .pin.best{background:#15803d;transform:scale(1.25)}
+  @media (max-width:800px){body{flex-direction:column}#panel{width:100%;min-width:0;height:55%;border-right:0;border-bottom:1px solid var(--bd)}#map{height:45%}}
+</style>
+</head>
+<body>
+<aside id="panel">
+  <header>
+    <h1>Cuadrantes y farmacias</h1>
+    <p>Escriba una dirección para ver su cuadrante y la farmacia más cercana.</p>
+    <div class="flota-bar"><span>Flota: <b id="flota-actual">—</b></span><button id="flota-cambiar" class="btn sm">Cambiar flota</button></div>
+  </header>
+  <nav class="tabs">
+    <button data-tab="consulta" class="on">Consultar</button>
+    <button data-tab="sectores">Sectores</button>
+    <button data-tab="farmacias">Farmacias</button>
+    <button data-tab="ajustes">Ajustes</button>
+  </nav>
+
+  <!-- CONSULTA -->
+  <section id="tab-consulta">
+    <form id="f-buscar" class="row">
+      <input id="q" placeholder="Ej: Calle 50 # 45-20" autocomplete="off">
+      <button class="btn pri">Buscar</button>
+    </form>
+    <p class="hint">También puede hacer clic en el mapa o pegar coordenadas (ej: 6.2442, -75.5812) o un enlace de Google Maps.</p>
+    <div id="buscar-status" class="status"></div>
+    <div id="candidatos"></div>
+    <div id="resultado"></div>
+  </section>
+
+  <!-- SECTORES -->
+  <section id="tab-sectores" hidden>
+    <div class="row">
+      <input id="s-nombre" placeholder="Nombre del sector">
+      <select id="s-cuad" style="max-width:140px">
+        <option value="1">Cuadrante 1</option>
+        <option value="2">Cuadrante 2</option>
+      </select>
+    </div>
+    <button id="s-dibujar" class="btn pri">Dibujar sector en el mapa</button>
+    <div id="s-editando" class="drawing" hidden>
+      Arrastre los puntos blancos para mover las esquinas. Clic derecho sobre un punto para borrarlo.
+      Las esquinas compartidas con otro sector se mueven juntas.
+      <div class="row" style="margin-top:8px"><button id="s-listo" class="btn pri">Listo</button></div>
+    </div>
+    <div id="s-dibujando" class="drawing" hidden>
+      Haga clic en el mapa para marcar las esquinas del sector. Si hace clic cerca de una esquina de otro sector, se pega a ella (imán) para que no queden huecos.
+      <div class="row" style="margin-top:8px">
+        <button id="s-terminar" class="btn pri">Terminar</button>
+        <button id="s-deshacer" class="btn">Deshacer punto</button>
+        <button id="s-cancelar" class="btn dan">Cancelar</button>
+      </div>
+    </div>
+    <p class="hint">Para cargar sectores ya hechos en Google My Maps, expórtelos como KML y use Ajustes → Importar.</p>
+    <ul id="s-lista" class="list"></ul>
+  </section>
+
+  <!-- FARMACIAS -->
+  <section id="tab-farmacias" hidden>
+    <input type="hidden" id="fa-id">
+    <label>Nombre</label><input id="fa-nombre" placeholder="Farmacia ...">
+    <label>Dirección</label><input id="fa-dir" placeholder="Calle ... # ...">
+    <label>Teléfono</label><input id="fa-tel" placeholder="Opcional">
+    <div class="row" style="margin-top:10px">
+      <button id="fa-ubicar" class="btn">Ubicar por dirección</button>
+      <button id="fa-pick" class="btn">Marcar en mapa</button>
+    </div>
+    <div id="fa-status" class="status">Sin ubicación.</div>
+    <div class="row">
+      <button id="fa-guardar" class="btn pri">Guardar farmacia</button>
+      <button id="fa-limpiar" class="btn">Limpiar</button>
+    </div>
+    <ul id="f-lista" class="list"></ul>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="tab-ajustes" hidden>
+    <label>Ciudad base (se agrega a las búsquedas)</label>
+    <input id="cfg-ciudad" placeholder="Ej: Medellín, Antioquia">
+    <label>Clave de API de Google Maps (opcional, mejora las direcciones)</label>
+    <input id="cfg-key" placeholder="AIza..." autocomplete="off">
+    <p class="hint">Sin clave se usa OpenStreetMap para buscar direcciones. Con clave se usa el geocodificador de Google, que entiende mejor direcciones colombianas.</p>
+    <button id="cfg-guardar" class="btn pri">Guardar ajustes</button>
+    <div id="cfg-status" class="status"></div>
+    <hr>
+    <div class="row">
+      <button id="exp" class="btn">Exportar datos (JSON)</button>
+      <button id="imp" class="btn">Importar (JSON / KML / GeoJSON)</button>
+    </div>
+    <input type="file" id="imp-file" accept=".json,.geojson,.kml" hidden>
+    <div class="row">
+      <button id="demo" class="btn">Cargar ejemplo aquí</button>
+      <button id="borrar" class="btn dan">Borrar todo</button>
+    </div>
+    <div id="io-status" class="status"></div>
+  </section>
+</aside>
+<div id="map"></div>
+<div id="modal-flota" class="modal" hidden>
+  <div class="caja">
+    <h2>¿Qué flota es?</h2>
+    <p class="hint">Solo verá los límites, cuadrantes y farmacias de su flota.</p>
+    <div id="flota-opciones"></div>
+    <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Crear una flota nueva</summary>
+      <div class="row" style="margin-top:8px"><input id="flota-nueva" placeholder="Ej: Sector 4 ..."><button id="flota-crear" class="btn pri" style="width:auto;margin:0">Crear</button></div>
+    </details>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="datos.js"></script>
+<script>
+/* ================= Estado ================= */
+const LS_KEY = 'cuadrantes-farmacias-v1';
+const COLORES = {1:'#2563eb', 2:'#ea580c'};
+let state = cargar();
+function cargar(){
+  try{ const s = JSON.parse(localStorage.getItem(LS_KEY)); if(s && s.sectores) return s; }catch(e){}
+  return {config:{ciudad:'Medellín, Antioquia', googleKey:''}, sectores:[], farmacias:[]};
+}
+function guardar(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+// Sectores base (datos.js): se agregan si no están ya guardados en este navegador
+if(window.DATOS_BASE){
+  const copia = x => JSON.parse(JSON.stringify(x));
+  if(state.baseVersion !== DATOS_BASE.version){
+    // nueva versión de datos.js: sus sectores y farmacias reemplazan las copias guardadas en este navegador
+    const idsS = new Set(DATOS_BASE.sectores.map(s => s.id)), idsF = new Set((DATOS_BASE.farmacias || []).map(f => f.id));
+    state.sectores = [...state.sectores.filter(s => !idsS.has(s.id)), ...copia(DATOS_BASE.sectores)];
+    state.farmacias = [...state.farmacias.filter(f => !idsF.has(f.id) && f.direccion !== '(sin dirección en OSM)'), ...copia(DATOS_BASE.farmacias || [])];
+    state.baseVersion = DATOS_BASE.version;
+  } else {
+    for(const s of DATOS_BASE.sectores) if(!state.sectores.some(x => x.id === s.id)) state.sectores.push(copia(s));
+  }
+  guardar();
+}
+const grupoDe = s => s.grupo || s.nombre;
+/* ================= Flota activa ================= */
+let flota = sessionStorage.getItem('flota') || '';
+const listaFlotas = () => [...new Set([...(state.flotas || []), ...state.sectores.map(grupoDe)])].sort();
+const misSectores = () => state.sectores.filter(s => grupoDe(s) === flota);
+const enFlota = (lat, lng) => misSectores().some(s => dentro(lat, lng, s.puntos));
+const misFarmacias = () => state.farmacias.filter(f => f.grupo ? f.grupo === flota : enFlota(f.lat, f.lng));
+const uid = () => Math.random().toString(36).slice(2,10);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= Mapa ================= */
+const map = L.map('map', {doubleClickZoom:false}).setView([6.2442, -75.5812], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+const capaSectores = L.layerGroup().addTo(map);
+const capaFarmacias = L.layerGroup().addTo(map);
+const capaConsulta = L.layerGroup().addTo(map);
+const capaDibujo = L.layerGroup().addTo(map);
+
+let modo = null; // null | 'dibujar' | 'pick'
+let puntosDibujo = [];
+let ubicacionFarmacia = null;
+
+/* ================= Geometría ================= */
+function dentro(lat, lng, poly){
+  let ins = false;
+  for(let i=0, j=poly.length-1; i<poly.length; j=i++){
+    const [yi, xi] = poly[i], [yj, xj] = poly[j];
+    if(((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) ins = !ins;
+  }
+  return ins;
+}
+function sectorDe(lat, lng){ return misSectores().find(s => dentro(lat, lng, s.puntos)) || null; }
+function distKm(a, b, c, d){
+  const R = 6371, r = x => x*Math.PI/180;
+  const dLa = r(c-a), dLo = r(d-b);
+  const h = Math.sin(dLa/2)**2 + Math.cos(r(a))*Math.cos(r(c))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmtDist = km => km < 1 ? Math.round(km*1000)+' m' : km.toFixed(2)+' km';
+
+/* ================= Geocodificación ================= */
+let googlePromise = null;
+function cargarGoogle(){
+  if(window.google?.maps?.Geocoder) return Promise.resolve();
+  if(googlePromise) return googlePromise;
+  googlePromise = new Promise((res, rej) => {
+    window.__gmReady = res;
+    window.gm_authFailure = () => rej(new Error('La clave de Google no es válida o no tiene habilitada la API.'));
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(state.config.googleKey) + '&callback=__gmReady&loading=async';
+    s.onerror = () => rej(new Error('No se pudo cargar Google Maps.'));
+    document.head.appendChild(s);
+  });
+  googlePromise.catch(() => { googlePromise = null; });
+  return googlePromise;
+}
+async function geocodificar(texto){
+  const ciudad = (state.config.ciudad || '').trim();
+  const q = ciudad && !texto.toLowerCase().includes(ciudad.split(',')[0].toLowerCase()) ? `${texto}, ${ciudad}` : texto;
+  if(state.config.googleKey){
+    await cargarGoogle();
+    const geo = new google.maps.Geocoder();
+    const {results} = await geo.geocode({address:q, region:'co', componentRestrictions:{country:'CO'}});
+    return results.map(r => ({nombre:r.formatted_address, lat:r.geometry.location.lat(), lng:r.geometry.location.lng()}));
+  }
+  // OpenStreetMap: limpiar "#", "No." que confunden a Nominatim
+  const limpio = q.replace(/\s*(#|n[o°º]\.?)\s*/gi, ' ').replace(/\s+/g, ' ');
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=co&accept-language=es&q=' + encodeURIComponent(limpio);
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Error del buscador de direcciones (' + r.status + ')');
+  const data = await r.json();
+  return data.map(d => ({nombre:d.display_name, lat:+d.lat, lng:+d.lon}));
+}
+function parsearCoords(t){
+  let m = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/) ||
+          t.match(/^\s*(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\s*$/);
+  return m ? {lat:+m[1], lng:+m[2]} : null;
+}
+
+/* ================= Render ================= */
+function render(){
+  capaSectores.clearLayers();
+  for(const s of misSectores()){
+    L.polygon(s.puntos, {color:COLORES[s.cuadrante], weight:2, fillOpacity:.15})
+      .bindTooltip(`${esc(s.nombre)} · Cuadrante ${s.cuadrante}`, {sticky:true})
+      .on('click', e => mapClick(e))
+      .addTo(capaSectores);
+  }
+  capaFarmacias.clearLayers();
+  for(const f of misFarmacias()){
+    L.marker([f.lat, f.lng], {icon: L.divIcon({className:'', html:'<div class="pin">+</div>', iconSize:[26,26], iconAnchor:[13,13]})})
+      .bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.direccion)}${f.telefono ? '<br>Tel: '+esc(f.telefono) : ''}`)
+      .addTo(capaFarmacias);
+  }
+  // lista sectores
+  $('s-lista').innerHTML = misSectores().length ? misSectores().map(s => {
+    const n = state.farmacias.filter(f => dentro(f.lat, f.lng, s.puntos)).length;
+    return `<li><span class="badge b${s.cuadrante}" style="font-size:11px">C${s.cuadrante}</span> <b>${esc(s.nombre)}</b>
+      <span class="hint">· ${n} farmacia(s)</span>${s.barrios ? `<div class="hint">Barrios: ${esc(s.barrios)}</div>` : ''}
+      <div class="acts">
+        <button class="btn sm" onclick="verSector('${s.id}')">Ver</button>
+        <button class="btn sm" onclick="renombrarSector('${s.id}')">Renombrar</button>
+        <button class="btn sm" onclick="editarSector('${s.id}')">Editar puntos</button>
+        <button class="btn sm" onclick="cambiarCuadrante('${s.id}')">Pasar a C${s.cuadrante==1?2:1}</button>
+        <button class="btn sm dan" onclick="eliminarSector('${s.id}')">Eliminar</button>
+      </div></li>`;
+  }).join('') : '<p class="hint">Aún no hay sectores.</p>';
+  // lista farmacias
+  $('f-lista').innerHTML = misFarmacias().length ? misFarmacias().map(f => {
+    const s = sectorDe(f.lat, f.lng);
+    return `<li><b>${esc(f.nombre)}</b><br><span class="hint">${esc(f.direccion)}</span><br>
+      <span class="hint">${s ? esc(s.nombre)+' · Cuadrante '+s.cuadrante : 'Asignada a la flota (fuera del límite dibujado)'}</span>
+      <div class="acts">
+        <button class="btn sm" onclick="verFarmacia('${f.id}')">Ver</button>
+        <button class="btn sm" onclick="editarFarmacia('${f.id}')">Editar</button>
+        <button class="btn sm dan" onclick="eliminarFarmacia('${f.id}')">Eliminar</button>
+      </div></li>`;
+  }).join('') : '<p class="hint">Aún no hay farmacias dentro de esta flota.</p>';
+}
+
+/* ================= Consulta ================= */
+function consultar(lat, lng, etiqueta){
+  $('candidatos').innerHTML = '';
+  capaConsulta.clearLayers();
+  L.marker([lat, lng]).bindTooltip(esc(etiqueta || 'Dirección consultada')).addTo(capaConsulta);
+  const sec = sectorDe(lat, lng);
+  const lista = (sec ? misFarmacias() : [])
+    .map(f => ({...f, km: distKm(lat, lng, f.lat, f.lng), mismo: sec && dentro(f.lat, f.lng, sec.puntos)}))
+    .sort((a, b) => a.km - b.km);
+  // la más cercana de la flota (la etiqueta "mismo cuadrante" es informativa)
+  const mejor = lista[0];
+
+  let html = `<div class="card"><div class="hint">${esc(etiqueta || `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}</div>`;
+  if(sec){
+    html += `<div style="font-size:16px;font-weight:700;margin-top:4px">${esc(grupoDe(sec))}</div>
+             <div class="big"><span class="badge b${sec.cuadrante}" style="font-size:20px">Cuadrante ${sec.cuadrante}</span></div>
+             <div class="hint">${esc(sec.nombre)}</div></div>`;
+  } else {
+    html += `</div><div class="alerta"><div class="t">⚠ Dirección de otra flota</div>
+             ${misSectores().length ? `Esta dirección no pertenece a <b>${esc(flota)}</b>. Remita el pedido a la flota correspondiente.`
+                                    : 'Esta flota aún no tiene sectores dibujados.'}</div>`;
+  }
+
+  if(mejor){
+    html += `<div class="card"><div class="hint">Farmacia recomendada</div>
+      <div style="font-size:16px;font-weight:700;margin:4px 0">${esc(mejor.nombre)}${mejor.mismo ? '<span class="tag">mismo cuadrante</span>' : ''}</div>
+      <div>${esc(mejor.direccion)}</div>
+      ${mejor.telefono ? `<div>Tel: ${esc(mejor.telefono)}</div>` : ''}
+      <div style="margin-top:6px"><b>${fmtDist(mejor.km)}</b> en línea recta ·
+        <a href="https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${mejor.lat},${mejor.lng}" target="_blank" rel="noopener">Cómo llegar en Google Maps</a></div></div>`;
+    const otras = lista.filter(f => f.id !== mejor.id).slice(0, 4);
+    if(otras.length){
+      html += `<div class="card"><div class="hint">Otras cercanas</div>` + otras.map(f => `
+        <div class="farm"><div><b>${esc(f.nombre)}</b>${f.mismo ? '<span class="tag">mismo cuadrante</span>' : ''}<br>
+          <span class="hint">${esc(f.direccion)}</span><br>
+          <a href="https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${f.lat},${f.lng}" target="_blank" rel="noopener">Cómo llegar</a></div>
+          <div class="d">${fmtDist(f.km)}</div></div>`).join('') + '</div>';
+    }
+    L.polyline([[lat, lng], [mejor.lat, mejor.lng]], {color:'#16a34a', dashArray:'6 6', weight:3}).addTo(capaConsulta);
+    L.marker([mejor.lat, mejor.lng], {icon: L.divIcon({className:'', html:'<div class="pin best">+</div>', iconSize:[26,26], iconAnchor:[13,13]}), zIndexOffset:1000}).addTo(capaConsulta);
+    map.fitBounds(L.latLngBounds([[lat, lng], [mejor.lat, mejor.lng]]).pad(0.4), {maxZoom:17});
+  } else {
+    html += '<div class="card hint">No hay farmacias registradas. Agréguelas en la pestaña Farmacias.</div>';
+    map.setView([lat, lng], 16);
+  }
+  $('resultado').innerHTML = html;
+}
+
+$('f-buscar').addEventListener('submit', async e => {
+  e.preventDefault();
+  const t = $('q').value.trim();
+  if(!t) return;
+  const c = parsearCoords(t);
+  if(c) return consultar(c.lat, c.lng, t);
+  const st = $('buscar-status');
+  st.className = 'status'; st.textContent = 'Buscando...';
+  $('candidatos').innerHTML = ''; $('resultado').innerHTML = '';
+  try{
+    const res = await geocodificar(t);
+    if(!res.length){ st.className = 'status err'; st.textContent = 'No se encontró la dirección. Pruebe agregando el barrio, o haga clic en el mapa.'; return; }
+    st.textContent = '';
+    if(res.length === 1) return consultar(res[0].lat, res[0].lng, res[0].nombre);
+    st.textContent = 'Varias coincidencias. Elija una:';
+    $('candidatos').innerHTML = res.map((r, i) => `<button class="cand" data-i="${i}">${esc(r.nombre)}</button>`).join('');
+    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { st.textContent = ''; const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre); });
+    // vista previa: consultar la primera
+    consultar(res[0].lat, res[0].lng, res[0].nombre);
+    $('candidatos').innerHTML = `<p class="status">¿No es esta? Elija otra:</p>` + res.slice(1).map((r, i) => `<button class="cand" data-i="${i+1}">${esc(r.nombre)}</button>`).join('');
+    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre); });
+    st.textContent = '';
+  }catch(err){ st.className = 'status err'; st.textContent = err.message; }
+});
+
+/* ================= Clic en mapa ================= */
+function mapClick(e){
+  const {lat, lng} = e.latlng;
+  if(modo === 'dibujar'){
+    puntosDibujo.push(iman(lat, lng)); dibujarPreview(); return;
+  }
+  if(modo === 'pick'){
+    ubicacionFarmacia = {lat, lng}; modo = null;
+    map.getContainer().style.cursor = '';
+    mostrarUbicFarmacia(); return;
+  }
+  if(tabActual === 'consulta') consultar(lat, lng);
+}
+map.on('click', mapClick);
+
+/* ================= Sectores ================= */
+function dibujarPreview(){
+  capaDibujo.clearLayers();
+  const color = COLORES[$('s-cuad').value];
+  if(puntosDibujo.length > 1) L.polygon(puntosDibujo, {color, dashArray:'5 5', fillOpacity:.1}).addTo(capaDibujo);
+  puntosDibujo.forEach(p => L.circleMarker(p, {radius:5, color, fillOpacity:1}).addTo(capaDibujo));
+}
+$('s-dibujar').onclick = () => {
+  if(modo === 'editar') finEdicion();
+  if(!$('s-nombre').value.trim()){ alert('Escriba primero el nombre del sector.'); $('s-nombre').focus(); return; }
+  modo = 'dibujar'; puntosDibujo = [];
+  $('s-dibujando').hidden = false; $('s-dibujar').hidden = true;
+  map.getContainer().style.cursor = 'crosshair';
+};
+function finDibujo(){
+  modo = null; puntosDibujo = []; capaDibujo.clearLayers();
+  $('s-dibujando').hidden = true; $('s-dibujar').hidden = false;
+  map.getContainer().style.cursor = '';
+}
+$('s-deshacer').onclick = () => { puntosDibujo.pop(); dibujarPreview(); };
+$('s-cancelar').onclick = finDibujo;
+$('s-terminar').onclick = () => {
+  if(puntosDibujo.length < 3){ alert('Marque al menos 3 puntos.'); return; }
+  state.sectores.push({id:uid(), grupo:flota, nombre:$('s-nombre').value.trim(), cuadrante:+$('s-cuad').value, puntos:puntosDibujo.slice()});
+  $('s-nombre').value = '';
+  guardar(); finDibujo(); render();
+};
+window.verSector = id => { const s = state.sectores.find(x => x.id === id); map.fitBounds(L.polygon(s.puntos).getBounds().pad(.2)); };
+window.renombrarSector = id => { const s = state.sectores.find(x => x.id === id); const n = prompt('Nuevo nombre:', s.nombre); if(n && n.trim()){ s.nombre = n.trim(); guardar(); render(); } };
+window.cambiarCuadrante = id => { const s = state.sectores.find(x => x.id === id); s.cuadrante = s.cuadrante == 1 ? 2 : 1; guardar(); render(); };
+// Imán: si el clic cae a menos de 14 px de una esquina existente, usa esa esquina exacta
+function iman(lat, lng, ignorar){
+  const c = map.latLngToContainerPoint([lat, lng]);
+  let mejor = null, dMin = 14;
+  for(const s of state.sectores) for(const p of s.puntos){
+    if(p === ignorar) continue;
+    const d = map.latLngToContainerPoint(p).distanceTo(c);
+    if(d < dMin){ dMin = d; mejor = p; }
+  }
+  return mejor ? [mejor[0], mejor[1]] : [lat, lng];
+}
+// Edición de puntos: marcadores arrastrables; esquinas compartidas se mueven juntas
+const iconoPunto = L.divIcon({className:'', html:'<div style="width:14px;height:14px;background:#fff;border:3px solid #111;border-radius:50%"></div>', iconSize:[14,14], iconAnchor:[7,7]});
+window.editarSector = id => {
+  if(modo === 'dibujar') finDibujo();
+  const s = state.sectores.find(x => x.id === id);
+  modo = 'editar';
+  $('s-editando').hidden = false; $('s-dibujar').hidden = true;
+  verSector(id);
+  const pintar = () => {
+    capaDibujo.clearLayers();
+    const poly = L.polygon(s.puntos, {color:'#111', dashArray:'5 5', fillOpacity:.05}).addTo(capaDibujo);
+    s.puntos.forEach((p, i) => {
+      const m = L.marker(p, {icon:iconoPunto, draggable:true}).addTo(capaDibujo);
+      let compartidos = [];
+      m.on('dragstart', () => {
+        compartidos = [];
+        for(const o of state.sectores) o.puntos.forEach((q, k) => { if(q[0] === p[0] && q[1] === p[1]) compartidos.push([o, k]); });
+      });
+      m.on('drag', e => {
+        const {lat, lng} = e.target.getLatLng();
+        compartidos.forEach(([o, k]) => o.puntos[k] = [lat, lng]);
+        poly.setLatLngs(s.puntos);
+        render();
+      });
+      m.on('dragend', e => {
+        const {lat, lng} = e.target.getLatLng();
+        const pegado = iman(lat, lng, s.puntos[i]);
+        compartidos.forEach(([o, k]) => o.puntos[k] = pegado);
+        guardar(); render(); pintar();
+      });
+      m.on('contextmenu', () => {
+        if(s.puntos.length <= 3){ alert('Un sector necesita al menos 3 puntos.'); return; }
+        s.puntos.splice(i, 1); guardar(); render(); pintar();
+      });
+    });
+  };
+  pintar();
+};
+function finEdicion(){
+  if(modo === 'editar') modo = null;
+  capaDibujo.clearLayers();
+  $('s-editando').hidden = true; $('s-dibujar').hidden = false;
+}
+$('s-listo').onclick = finEdicion;
+window.eliminarSector = id => { const s = state.sectores.find(x => x.id === id); if(confirm(`¿Eliminar el sector "${s.nombre}"?`)){ state.sectores = state.sectores.filter(x => x.id !== id); guardar(); render(); } };
+
+/* ================= Farmacias ================= */
+function mostrarUbicFarmacia(){
+  const st = $('fa-status');
+  capaDibujo.clearLayers();
+  if(!ubicacionFarmacia){ st.className = 'status'; st.textContent = 'Sin ubicación.'; return; }
+  const s = sectorDe(ubicacionFarmacia.lat, ubicacionFarmacia.lng);
+  st.className = 'status';
+  st.textContent = `Ubicada en ${ubicacionFarmacia.lat.toFixed(5)}, ${ubicacionFarmacia.lng.toFixed(5)} · ${s ? s.nombre + ' (C' + s.cuadrante + ')' : 'fuera de sectores'}`;
+  L.circleMarker([ubicacionFarmacia.lat, ubicacionFarmacia.lng], {radius:9, color:'#16a34a', fillOpacity:.6}).addTo(capaDibujo);
+  map.setView([ubicacionFarmacia.lat, ubicacionFarmacia.lng], Math.max(map.getZoom(), 16));
+}
+$('fa-ubicar').onclick = async () => {
+  const t = $('fa-dir').value.trim(); const st = $('fa-status');
+  if(!t){ alert('Escriba la dirección.'); return; }
+  const c = parsearCoords(t);
+  if(c){ ubicacionFarmacia = c; return mostrarUbicFarmacia(); }
+  st.className = 'status'; st.textContent = 'Buscando...';
+  try{
+    const r = await geocodificar(t);
+    if(!r.length){ st.className = 'status err'; st.textContent = 'No se encontró. Use "Marcar en mapa".'; return; }
+    ubicacionFarmacia = {lat:r[0].lat, lng:r[0].lng}; mostrarUbicFarmacia();
+    st.textContent += ' — verifique que el punto esté bien; si no, use "Marcar en mapa".';
+  }catch(err){ st.className = 'status err'; st.textContent = err.message; }
+};
+$('fa-pick').onclick = () => { modo = 'pick'; map.getContainer().style.cursor = 'crosshair'; $('fa-status').textContent = 'Haga clic en el mapa donde está la farmacia.'; };
+function limpiarFormFarmacia(){
+  ['fa-id','fa-nombre','fa-dir','fa-tel'].forEach(i => $(i).value = '');
+  ubicacionFarmacia = null; mostrarUbicFarmacia(); $('fa-guardar').textContent = 'Guardar farmacia';
+}
+$('fa-limpiar').onclick = limpiarFormFarmacia;
+$('fa-guardar').onclick = () => {
+  const nombre = $('fa-nombre').value.trim();
+  if(!nombre){ alert('Falta el nombre.'); return; }
+  if(!ubicacionFarmacia){ alert('Falta la ubicación: use "Ubicar por dirección" o "Marcar en mapa".'); return; }
+  const datos = {nombre, direccion:$('fa-dir').value.trim(), telefono:$('fa-tel').value.trim(), lat:ubicacionFarmacia.lat, lng:ubicacionFarmacia.lng};
+  const id = $('fa-id').value;
+  if(id) Object.assign(state.farmacias.find(f => f.id === id), datos);
+  else state.farmacias.push({id:uid(), ...datos});
+  if(!enFlota(datos.lat, datos.lng)) alert('Guardada, pero queda fuera de los límites de ' + flota + ', así que no se mostrará en esta flota.');
+  guardar(); limpiarFormFarmacia(); render();
+};
+window.verFarmacia = id => { const f = state.farmacias.find(x => x.id === id); map.setView([f.lat, f.lng], 17); };
+window.editarFarmacia = id => {
+  const f = state.farmacias.find(x => x.id === id);
+  $('fa-id').value = f.id; $('fa-nombre').value = f.nombre; $('fa-dir').value = f.direccion; $('fa-tel').value = f.telefono || '';
+  ubicacionFarmacia = {lat:f.lat, lng:f.lng}; mostrarUbicFarmacia(); $('fa-guardar').textContent = 'Actualizar farmacia';
+  $('panel').scrollTop = 0;
+};
+window.eliminarFarmacia = id => { const f = state.farmacias.find(x => x.id === id); if(confirm(`¿Eliminar "${f.nombre}"?`)){ state.farmacias = state.farmacias.filter(x => x.id !== id); guardar(); render(); } };
+
+/* ================= Carga automática Drogas La Rebaja ================= */
+const BBOX_MED = {south:6.13, west:-75.70, north:6.37, east:-75.50}; // Medellín + bordes del área metropolitana
+const esRebaja = n => /rebaja/i.test(n || '');
+function yaExiste(f){ return state.farmacias.some(x => distKm(x.lat, x.lng, f.lat, f.lng) < 0.03); }
+
+async function rebajaDesdeGoogle(st){
+  await cargarGoogle();
+  const {Place} = await google.maps.importLibrary('places');
+  const vistos = new Map();
+  // Google devuelve máx. 20 por búsqueda: se divide la ciudad en celdas y se subdivide si una celda llega a 20
+  async function celda(b, nivel){
+    const {places} = await Place.searchByText({
+      textQuery:'Drogas La Rebaja', locationRestriction:b, maxResultCount:20, region:'co', language:'es',
+      fields:['id','displayName','formattedAddress','location','nationalPhoneNumber']
+    });
+    places.forEach(p => vistos.set(p.id, p));
+    st.textContent = `Buscando en Google... ${vistos.size} encontradas`;
+    if(places.length >= 20 && nivel < 3){
+      const mLat = (b.north + b.south)/2, mLng = (b.east + b.west)/2;
+      for(const sub of [{...b, south:mLat, west:mLng}, {...b, south:mLat, east:mLng}, {...b, north:mLat, west:mLng}, {...b, north:mLat, east:mLng}]) await celda(sub, nivel+1);
+    }
+  }
+  const N = 4, dLa = (BBOX_MED.north - BBOX_MED.south)/N, dLo = (BBOX_MED.east - BBOX_MED.west)/N;
+  for(let i=0; i<N; i++) for(let j=0; j<N; j++)
+    await celda({south:BBOX_MED.south + i*dLa, north:BBOX_MED.south + (i+1)*dLa, west:BBOX_MED.west + j*dLo, east:BBOX_MED.west + (j+1)*dLo}, 0);
+  return [...vistos.values()].filter(p => esRebaja(p.displayName)).map(p => ({
+    nombre:p.displayName, direccion:(p.formattedAddress || '').replace(/, Colombia$/, ''), telefono:p.nationalPhoneNumber || '',
+    lat:p.location.lat(), lng:p.location.lng()
+  }));
+}
+async function rebajaDesdeOSM(st){
+  const q = `[out:json][timeout:60];nwr["name"~"rebaja",i](${BBOX_MED.south},${BBOX_MED.west},${BBOX_MED.north},${BBOX_MED.east});out center tags;`;
+  const servidores = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+  let ultimoError;
+  for(const url of servidores){
+    try{
+      st.textContent = 'Buscando en OpenStreetMap...';
+      const r = await fetch(url, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok) throw new Error('OpenStreetMap respondió ' + r.status);
+      const txt = await r.text();
+      if(!txt.trim().startsWith('{')) throw new Error('OpenStreetMap está ocupado, intente de nuevo en un minuto');
+      const j = JSON.parse(txt);
+      return j.elements.filter(e => esRebaja(e.tags?.name)).map(e => {
+        const t = e.tags;
+        return {nombre:t.name, direccion:[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ') || '(sin dirección en OSM)',
+                telefono:t.phone || '', lat:e.lat ?? e.center.lat, lng:e.lon ?? e.center.lon};
+      });
+    }catch(err){ ultimoError = err; }
+  }
+  st.textContent = 'OpenStreetMap no responde; se usa copia guardada (dic-2026).';
+  return REBAJA_OSM_COPIA;
+}
+// Copia de OpenStreetMap (4-dic-2026) por si los servidores no responden
+const REBAJA_OSM_COPIA = [{"nombre": "Drogas La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.1579276, "lng": -75.6427585}, {"nombre": "La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.1716836, "lng": -75.587976}, {"nombre": "La rebaja plus", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2559345, "lng": -75.5822646}, {"nombre": "Drogas La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "+57 604 6041313", "lat": 6.2428251, "lng": -75.6002941}, {"nombre": "Droguería La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.245198, "lng": -75.6007758}, {"nombre": "droguería La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2323655, "lng": -75.5961526}, {"nombre": "La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2320917, "lng": -75.5965819}, {"nombre": "La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2051011, "lng": -75.5872703}, {"nombre": "Droguería La rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2604302, "lng": -75.5974726}, {"nombre": "Drogueria La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2505053, "lng": -75.5886794}, {"nombre": "Drogas la Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2643845, "lng": -75.5656009}, {"nombre": "Drogas La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2504025, "lng": -75.5831427}, {"nombre": "Drogas la Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2486216, "lng": -75.5987858}, {"nombre": "Drogas la Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2502695, "lng": -75.5995358}, {"nombre": "La Rebaja Plus Minimarket Drogueria", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2108962, "lng": -75.5709986}, {"nombre": "Drogueria La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2750995, "lng": -75.5951963}, {"nombre": "La Rebaja", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2171439, "lng": -75.5986696}, {"nombre": "Droguería la Rebaja Plus", "direccion": "(sin dirección en OSM)", "telefono": "", "lat": 6.2143933, "lng": -75.5971351}];
+if($('rebaja')) $('rebaja').onclick = async () => {
+  const st = $('rebaja-status'), btn = $('rebaja');
+  btn.disabled = true; st.className = 'status';
+  try{
+    const google = !!state.config.googleKey;
+    const lista = google ? await rebajaDesdeGoogle(st) : await rebajaDesdeOSM(st);
+    const nuevas = lista.filter(f => !yaExiste(f));
+    nuevas.forEach(f => state.farmacias.push({id:uid(), ...f}));
+    guardar(); render();
+    st.textContent = `${lista.length} encontradas, ${nuevas.length} nuevas agregadas (fuente: ${google ? 'Google' : 'OpenStreetMap'}).` +
+      (google ? '' : ' OpenStreetMap tiene pocas registradas: ponga la clave de Google en Ajustes para traerlas todas.');
+    verFlota();
+  }catch(err){ st.className = 'status err'; st.textContent = 'Error: ' + err.message; }
+  btn.disabled = false;
+};
+
+/* ================= Ajustes / Importar / Exportar ================= */
+$('cfg-ciudad').value = state.config.ciudad || '';
+$('cfg-key').value = state.config.googleKey || '';
+$('cfg-guardar').onclick = () => {
+  state.config.ciudad = $('cfg-ciudad').value.trim();
+  const nuevaKey = $('cfg-key').value.trim();
+  const cambio = nuevaKey !== state.config.googleKey;
+  state.config.googleKey = nuevaKey; guardar();
+  $('cfg-status').textContent = cambio && window.google ? 'Guardado. Recargue la página para usar la nueva clave.' : 'Guardado.';
+};
+$('exp').onclick = () => {
+  const {sectores, farmacias} = state;
+  const blob = new Blob([JSON.stringify({sectores, farmacias}, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'cuadrantes-farmacias.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('imp').onclick = () => $('imp-file').click();
+$('imp-file').onchange = async e => {
+  const file = e.target.files[0]; if(!file) return;
+  const txt = await file.text(); const st = $('io-status');
+  try{
+    let r;
+    if(/\.kml$/i.test(file.name) || txt.trim().startsWith('<')) r = desdeKML(txt);
+    else { const j = JSON.parse(txt); r = j.type === 'FeatureCollection' ? desdeGeoJSON(j) : {sectores:j.sectores || [], farmacias:j.farmacias || []}; }
+    state.sectores.push(...r.sectores.map(s => ({...s, id:uid()})));
+    state.farmacias.push(...r.farmacias.map(f => ({...f, id:uid()})));
+    guardar(); render();
+    st.className = 'status'; st.textContent = `Importado: ${r.sectores.length} sector(es), ${r.farmacias.length} farmacia(s).`;
+    const todo = [...state.sectores.flatMap(s => s.puntos), ...state.farmacias.map(f => [f.lat, f.lng])];
+    if(todo.length) map.fitBounds(L.latLngBounds(todo).pad(.1));
+  }catch(err){ st.className = 'status err'; st.textContent = 'No se pudo importar: ' + err.message; }
+  e.target.value = '';
+};
+function cuadDe(...textos){ const m = textos.join(' ').match(/cuadrante\s*0?(\d)|\bC\s*0?([12])\b/i); return m ? (+(m[1] || m[2]) === 2 ? 2 : 1) : 1; }
+function desdeGeoJSON(g){
+  const out = {sectores:[], farmacias:[]};
+  for(const f of g.features){
+    const p = f.properties || {}, nombre = p.nombre || p.name || 'Sin nombre', geom = f.geometry;
+    if(!geom) continue;
+    if(geom.type === 'Polygon') out.sectores.push({nombre, cuadrante: +p.cuadrante || cuadDe(nombre, p.description || ''), puntos: geom.coordinates[0].map(([x, y]) => [y, x])});
+    if(geom.type === 'MultiPolygon') geom.coordinates.forEach(c => out.sectores.push({nombre, cuadrante: +p.cuadrante || cuadDe(nombre), puntos: c[0].map(([x, y]) => [y, x])}));
+    if(geom.type === 'Point') out.farmacias.push({nombre, direccion: p.direccion || p.address || '', telefono: p.telefono || '', lat: geom.coordinates[1], lng: geom.coordinates[0]});
+  }
+  return out;
+}
+function desdeKML(txt){
+  const doc = new DOMParser().parseFromString(txt, 'text/xml');
+  if(doc.querySelector('parsererror')) throw new Error('KML inválido');
+  const out = {sectores:[], farmacias:[]};
+  const coords = el => el.textContent.trim().split(/\s+/).map(c => { const [x, y] = c.split(',').map(Number); return [y, x]; });
+  for(const pm of doc.getElementsByTagName('Placemark')){
+    const nombre = pm.getElementsByTagName('name')[0]?.textContent.trim() || 'Sin nombre';
+    const desc = pm.getElementsByTagName('description')[0]?.textContent || '';
+    const carpeta = pm.parentNode?.getElementsByTagName?.('name')[0]?.textContent || '';
+    for(const poly of pm.getElementsByTagName('Polygon')){
+      const c = poly.getElementsByTagName('outerBoundaryIs')[0]?.getElementsByTagName('coordinates')[0];
+      if(c) out.sectores.push({nombre, cuadrante: cuadDe(nombre, desc, carpeta), puntos: coords(c)});
+    }
+    for(const pt of pm.getElementsByTagName('Point')){
+      const c = pt.getElementsByTagName('coordinates')[0];
+      if(c){ const [p] = coords(c); out.farmacias.push({nombre, direccion: desc.replace(/<[^>]+>/g, ' ').trim(), telefono:'', lat:p[0], lng:p[1]}); }
+    }
+  }
+  return out;
+}
+$('demo').onclick = () => {
+  const c = map.getCenter(), d = 0.012;
+  state.sectores.push(
+    {id:uid(), nombre:'Ejemplo Occidente', cuadrante:1, puntos:[[c.lat+d, c.lng-2*d], [c.lat+d, c.lng], [c.lat-d, c.lng], [c.lat-d, c.lng-2*d]]},
+    {id:uid(), nombre:'Ejemplo Oriente', cuadrante:2, puntos:[[c.lat+d, c.lng], [c.lat+d, c.lng+2*d], [c.lat-d, c.lng+2*d], [c.lat-d, c.lng]]}
+  );
+  state.farmacias.push(
+    {id:uid(), nombre:'Farmacia Ejemplo A', direccion:'(ejemplo)', telefono:'', lat:c.lat+d/2, lng:c.lng-d},
+    {id:uid(), nombre:'Farmacia Ejemplo B', direccion:'(ejemplo)', telefono:'', lat:c.lat-d/2, lng:c.lng+d*0.8},
+    {id:uid(), nombre:'Farmacia Ejemplo C', direccion:'(ejemplo)', telefono:'', lat:c.lat+d*0.3, lng:c.lng+d*1.6}
+  );
+  guardar(); render(); map.setView(c, 14);
+  $('io-status').textContent = 'Ejemplo cargado alrededor del centro del mapa. Haga clic en el mapa en la pestaña Consultar.';
+};
+$('borrar').onclick = () => {
+  if(confirm('¿Borrar TODOS los sectores y farmacias? Exporte antes si los necesita.')){
+    state.sectores = []; state.farmacias = []; guardar(); render(); capaConsulta.clearLayers(); $('resultado').innerHTML = '';
+  }
+};
+
+/* ================= Pestañas ================= */
+let tabActual = 'consulta';
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  tabActual = b.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['consulta','sectores','farmacias','ajustes'].forEach(t => $('tab-' + t).hidden = t !== tabActual);
+  if(modo === 'dibujar' && tabActual !== 'sectores') finDibujo();
+  if(modo === 'editar' && tabActual !== 'sectores') finEdicion();
+  if(modo === 'pick' && tabActual !== 'farmacias'){ modo = null; map.getContainer().style.cursor = ''; }
+});
+
+/* ================= Inicio ================= */
+function verFlota(){
+  const pts = misSectores().flatMap(s => s.puntos);
+  if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(.05));
+}
+function elegirFlota(nombre){
+  flota = nombre; sessionStorage.setItem('flota', nombre);
+  $('flota-actual').textContent = nombre; $('modal-flota').hidden = true;
+  capaConsulta.clearLayers(); $('resultado').innerHTML = ''; $('candidatos').innerHTML = '';
+  render(); verFlota();
+}
+function pedirFlota(){
+  const fl = listaFlotas();
+  $('flota-opciones').innerHTML = fl.length ? fl.map((n, i) => `<button class="btn" data-i="${i}">${esc(n)}</button>`).join('')
+                                            : '<p class="hint">No hay flotas. Cree una abajo.</p>';
+  $('flota-opciones').querySelectorAll('button').forEach(b => b.onclick = () => elegirFlota(fl[+b.dataset.i]));
+  $('modal-flota').hidden = false;
+}
+$('flota-cambiar').onclick = pedirFlota;
+$('flota-crear').onclick = () => {
+  const n = $('flota-nueva').value.trim();
+  if(!n) return;
+  state.flotas = [...new Set([...(state.flotas || []), n])]; guardar();
+  $('flota-nueva').value = ''; elegirFlota(n);
+};
+if(flota && listaFlotas().includes(flota)) elegirFlota(flota); else pedirFlota();
+</script>
+</body>
+</html>
