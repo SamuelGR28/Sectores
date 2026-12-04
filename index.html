@@ -150,6 +150,13 @@
     <button id="cfg-guardar" class="btn pri">Guardar ajustes</button>
     <div id="cfg-status" class="status"></div>
     <hr>
+    <label>Publicar para los PDV</label>
+    <p class="hint">Los cambios que hace aquí solo quedan en este navegador. Para que los vean los PDV:
+      1) pulse el botón y se descarga <b>datos.js</b>; 2) abra <a href="https://github.com/SamuelGR28/Sectores/upload/main" target="_blank" rel="noopener">la carpeta del proyecto en GitHub</a>,
+      arrastre el archivo y pulse <b>Commit changes</b>. En 1 o 2 minutos todos los PDV ven los cambios.</p>
+    <button id="publicar" class="btn pri">Publicar cambios (descargar datos.js)</button>
+    <div id="pub-status" class="status"></div>
+    <hr>
     <div class="row">
       <button id="exp" class="btn">Exportar datos (JSON)</button>
       <button id="imp" class="btn">Importar (JSON / KML / GeoJSON)</button>
@@ -214,15 +221,19 @@ function guardar(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
 // Sectores base (datos.js): se agregan si no están ya guardados en este navegador
 if(window.DATOS_BASE){
   const copia = x => JSON.parse(JSON.stringify(x));
-  if(state.baseVersion !== DATOS_BASE.version){
+  if(localStorage.getItem(ADMIN_KEY) !== ADMIN_HASH){
+    // PDV: siempre exactamente lo publicado en datos.js
+    state.sectores = copia(DATOS_BASE.sectores);
+    state.farmacias = copia(DATOS_BASE.farmacias || []);
+    state.flotas = copia(DATOS_BASE.flotas || []);
+    state.baseVersion = DATOS_BASE.version;
+  } else if(state.baseVersion !== DATOS_BASE.version){
     // nueva versión de datos.js: sus sectores y farmacias reemplazan las copias guardadas en este navegador
     const idsS = new Set(DATOS_BASE.sectores.map(s => s.id)), idsF = new Set((DATOS_BASE.farmacias || []).map(f => f.id));
     state.sectores = [...state.sectores.filter(s => !idsS.has(s.id)), ...copia(DATOS_BASE.sectores)];
     state.farmacias = [...state.farmacias.filter(f => !idsF.has(f.id) && f.direccion !== '(sin dirección en OSM)'), ...copia(DATOS_BASE.farmacias || [])];
     state.baseVersion = DATOS_BASE.version;
-  } else {
-    for(const s of DATOS_BASE.sectores) if(!state.sectores.some(x => x.id === s.id)) state.sectores.push(copia(s));
-  }
+  }   // misma versión: el admin conserva sus cambios (también lo que borró)
   guardar();
 }
 const grupoDe = s => s.grupo || s.nombre;
@@ -758,6 +769,22 @@ $('cfg-guardar').onclick = () => {
   state.config.googleKey = nuevaKey; guardar();
   $('cfg-status').textContent = cambio && window.google ? 'Guardado. Recargue la página para usar la nueva clave.' : 'Guardado.';
 };
+// Genera un datos.js con los sectores, farmacias y flotas de este navegador, listo para subir a GitHub
+$('publicar').onclick = async () => {
+  let cabecera = '';
+  try{
+    const t = await (await fetch('datos.js', {cache:'no-store'})).text();
+    cabecera = t.slice(0, t.indexOf('window.DATOS_BASE')).replace(/\/\/ Publicado desde la página.*\n/g, '');
+  }catch(e){}
+  const version = new Date().toISOString();
+  const datos = {version, sectores:state.sectores, farmacias:state.farmacias, flotas:state.flotas || []};
+  const js = cabecera + `// Publicado desde la página (botón Publicar cambios) el ${new Date().toLocaleString('es-CO')}\n` +
+             'window.DATOS_BASE = ' + JSON.stringify(datos) + ';\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([js], {type:'text/javascript'}));
+  a.download = 'datos.js'; a.click(); URL.revokeObjectURL(a.href);
+  state.baseVersion = version; guardar();   // al subirlo, este navegador no pierde nada
+  $('pub-status').textContent = `datos.js descargado (${state.sectores.length} sectores, ${state.farmacias.length} farmacias). Súbalo a GitHub para publicarlo.`;
+};
 $('exp').onclick = () => {
   const {sectores, farmacias} = state;
   const blob = new Blob([JSON.stringify({sectores, farmacias}, null, 2)], {type:'application/json'});
@@ -865,7 +892,10 @@ function pedirFlota(){
   $('modal-flota').hidden = false;
 }
 $('flota-cambiar').onclick = pedirFlota;
-$('admin-salir').onclick = () => { localStorage.removeItem(ADMIN_KEY); aplicarAdmin(false); };
+$('admin-salir').onclick = () => {
+  if(!confirm('Al salir, este navegador mostrará solo lo publicado. Los cambios que no haya publicado se perderán. ¿Salir de admin?')) return;
+  localStorage.removeItem(ADMIN_KEY); location.reload();
+};
 $('flota-crear').onclick = () => {
   const n = $('flota-nueva').value.trim();
   if(!n) return;
