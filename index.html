@@ -60,6 +60,8 @@
   .status{font-size:12px;margin:6px 0;color:var(--mut)}
   .status.err{color:#b91c1c}
   .drawing{background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px;font-size:13px;margin:8px 0}
+  body:not(.admin) .solo-admin{display:none!important}
+  .admin-bar{margin-top:6px;font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;display:flex;justify-content:space-between;align-items:center}
   hr{border:0;border-top:1px solid var(--bd);margin:14px 0}
   .pin{background:var(--ok);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
   .pin.best{background:#15803d;transform:scale(1.25)}
@@ -72,8 +74,9 @@
     <h1>Cuadrantes y farmacias</h1>
     <p>Escriba una dirección para ver su cuadrante y la farmacia más cercana.</p>
     <div class="flota-bar"><span>Flota: <b id="flota-actual">—</b></span><button id="flota-cambiar" class="btn sm">Cambiar flota</button></div>
+    <div class="admin-bar solo-admin"><span>Modo administrador</span><button id="admin-salir" class="btn sm">Salir de admin</button></div>
   </header>
-  <nav class="tabs">
+  <nav class="tabs solo-admin">
     <button data-tab="consulta" class="on">Consultar</button>
     <button data-tab="sectores">Sectores</button>
     <button data-tab="farmacias">Farmacias</button>
@@ -165,7 +168,7 @@
     <h2>¿Qué flota es?</h2>
     <p class="hint">Solo verá los límites, cuadrantes y farmacias de su flota.</p>
     <div id="flota-opciones"></div>
-    <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Crear una flota nueva</summary>
+    <details class="solo-admin" style="margin-top:14px"><summary class="hint" style="cursor:pointer">Crear una flota nueva</summary>
       <div class="row" style="margin-top:8px"><input id="flota-nueva" placeholder="Ej: Sector 4 ..."><button id="flota-crear" class="btn pri" style="width:auto;margin:0">Crear</button></div>
     </details>
   </div>
@@ -178,6 +181,31 @@
 const LS_KEY = 'cuadrantes-farmacias-v1';
 const COLORES = {1:'#2563eb', 2:'#ea580c'};
 let state = cargar();
+
+/* ================= Acceso de administrador ================= */
+// Los PDV solo ven la consulta. Los admin entran con el enlace secreto ?admin=CLAVE
+// (aquí solo se guarda el hash SHA-256 de la clave). Es un bloqueo visual: la página es estática.
+const ADMIN_HASH = 'cc641a140e39ef4080670884f6eeaa740e7f90363b8de739eddc3e8f867805ba';
+const ADMIN_KEY = 'cuadrantes-admin';
+async function sha256(t){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function aplicarAdmin(si){
+  document.body.classList.toggle('admin', si);
+  if(!si){   // un PDV siempre queda en la pestaña de consulta
+    document.querySelectorAll('#panel section[id^="tab-"]').forEach(s => s.hidden = s.id !== 'tab-consulta');
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'consulta'));
+  }
+}
+(async () => {
+  const url = new URL(location.href), clave = url.searchParams.get('admin');
+  if(clave !== null){
+    if(await sha256(clave) === ADMIN_HASH) localStorage.setItem(ADMIN_KEY, ADMIN_HASH);
+    url.searchParams.delete('admin'); history.replaceState(null, '', url);   // quitar la clave de la barra
+  }
+  aplicarAdmin(localStorage.getItem(ADMIN_KEY) === ADMIN_HASH);
+})();
 function cargar(){
   try{ const s = JSON.parse(localStorage.getItem(LS_KEY)); if(s && s.sectores) return s; }catch(e){}
   return {config:{ciudad:'Medellín, Antioquia', googleKey:''}, sectores:[], farmacias:[]};
@@ -837,6 +865,7 @@ function pedirFlota(){
   $('modal-flota').hidden = false;
 }
 $('flota-cambiar').onclick = pedirFlota;
+$('admin-salir').onclick = () => { localStorage.removeItem(ADMIN_KEY); aplicarAdmin(false); };
 $('flota-crear').onclick = () => {
   const n = $('flota-nueva').value.trim();
   if(!n) return;
