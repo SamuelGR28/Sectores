@@ -51,6 +51,8 @@
   .caja h2{margin:0 0 4px;font-size:20px}
   .caja .btn{width:100%;margin-top:8px;padding:12px;font-size:15px;text-align:left}
   .flota-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:#eff6ff;border-radius:8px;font-size:13px}
+  .prec{font-size:12px;margin:6px 0 2px;padding:4px 8px;border-radius:6px;display:inline-block}
+  .p-exacta{background:#dcfce7;color:#166534} .p-cuadra,.p-esquina,.p-manual{background:#fef9c3;color:#854d0e} .p-aprox{background:#fee2e2;color:#991b1b}
   .tag{font-size:11px;background:#dcfce7;color:#166534;padding:1px 6px;border-radius:6px;margin-left:4px}
   .cand{display:block;width:100%;text-align:left;padding:8px;border:1px solid var(--bd);border-radius:8px;background:#fff;margin-bottom:4px;font-size:13px}
   .cand:hover{background:var(--bg)}
@@ -80,7 +82,7 @@
   <!-- CONSULTA -->
   <section id="tab-consulta">
     <form id="f-buscar" class="row">
-      <input id="q" placeholder="Ej: Calle 50 # 45-20" autocomplete="off">
+      <input id="q" placeholder="Ej: Cl 30A # 82A-23" autocomplete="off">
       <button class="btn pri">Buscar</button>
     </form>
     <p class="hint">También puede hacer clic en el mapa o pegar coordenadas (ej: 6.2442, -75.5812) o un enlace de Google Maps.</p>
@@ -253,14 +255,101 @@ function cargarGoogle(){
   googlePromise.catch(() => { googlePromise = null; });
   return googlePromise;
 }
+/* ---- Nomenclatura oficial de Medellín (Catastro: Nomenclatura Domiciliaria) ---- */
+const NOMENCLATURA_URL = 'https://www.medellin.gov.co/servidormapas/rest/services/ServiciosCatastro/Base_Catastral/MapServer/8/query';
+const TIPOS_VIA = [
+  [/^(CALLE|CLL|CLE|CL|CALL)$/, 'CL'], [/^(CARRERA|CARR|CRA|KRA|KR|CR|CRR|K)$/, 'CR'],
+  [/^(DIAGONAL|DIAG|DG)$/, 'DG'], [/^(TRANSVERSAL|TRANSV|TRANS|TRV|TV|TR)$/, 'TV'],
+  [/^(CIRCULAR|CIRC|CQ|CRC)$/, 'CQ'], [/^(AVENIDA|AVDA|AV|AVE)$/, 'AV']
+];
+// "Cl. 30A #82A-23", "Carrera 81 No. 32EE-102", "Cra 65 # 42D Sur - 65" -> partes
+function parsearNomenclatura(texto){
+  const t = texto.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/N[°º]|\bNO\b\.?|\bNRO\b\.?|\bNUM(ERO)?\b\.?/g, ' # ')
+    .replace(/[.,]/g, ' ').replace(/-/g, ' - ').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^([A-Z]+)\s*(\d+)\s*([A-Z]{0,3}(?:\s?BIS)?)\s*(SUR|ESTE)?\s*#?\s*(\d+)\s*([A-Z]{0,3})\s*(SUR|ESTE)?\s*-?\s*(\d+)/);
+  if(!m) return null;
+  const tipo = TIPOS_VIA.find(([re]) => re.test(m[1]));
+  if(!tipo) return null;
+  const limpia = s => (s || '').replace(/\s+/g, '');
+  return {
+    tipo: tipo[1],
+    via: `${m[2]}${limpia(m[3])}${m[4] ? ' ' + m[4] : ''}`,     // ej: 30A, 10 SUR
+    cruce: `${m[5]}${limpia(m[6])}${m[7] ? ' ' + m[7] : ''}`,   // ej: 82A, 42D SUR
+    numero: +m[8]                                              // ej: 23
+  };
+}
+async function consultaNomenclatura(where){
+  const url = NOMENCLATURA_URL + '?' + new URLSearchParams({where, outFields:'via,placa,latitud,longitud', returnGeometry:'false', resultRecordCount:'500', f:'json'});
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Nomenclatura respondió ' + r.status);
+  const j = await r.json();
+  if(j.error) throw new Error(j.error.message);
+  const filas = j.features.map(f => f.attributes).filter(a => a.latitud && a.longitud);
+  // hay nombres de vía repetidos (ej. corregimientos): preferir los que caen dentro de la flota activa
+  const enMiFlota = filas.filter(a => enFlota(a.latitud, a.longitud));
+  return enMiFlota.length ? enMiFlota : filas;
+}
+const numPlaca = placa => +(((placa.split('-')[1] || '').match(/^\d+/)) || [NaN])[0];
+async function geocodificarMedellin(texto){
+  const d = parsearNomenclatura(texto);
+  if(!d) return null;
+  const tipos = d.tipo === 'AV' ? ['CL', 'CR'] : [d.tipo];
+  const limpiaPlaca = p => p.replace(/\s*\(.*\)|\s*LOTE/g, '');
+  for(const tipo of tipos){
+    const via = `${tipo} ${d.via}`;
+    const p2 = `${d.cruce}-${String(d.numero).padStart(2, '0')}`, p1 = `${d.cruce}-${d.numero}`;
+    // 1) placa exacta
+    let filas = await consultaNomenclatura(`via='${via}' AND (placa='${p2}' OR placa='${p1}' OR placa LIKE '${p2} %' OR placa LIKE '${p1} %')`);
+    if(filas.length){
+      const a = filas[0];
+      return {nombre:`${via} # ${limpiaPlaca(a.placa)}`, lat:a.latitud, lng:a.longitud, precision:{nivel:'exacta', texto:'Placa exacta (nomenclatura oficial de Medellín)'}};
+    }
+    // 2) misma cuadra: interpolar entre las placas vecinas del mismo lado
+    filas = (await consultaNomenclatura(`via='${via}' AND placa LIKE '${d.cruce}-%'`)).map(a => ({...a, n:numPlaca(a.placa)})).filter(a => !isNaN(a.n));
+    if(filas.length){
+      const mismoLado = filas.filter(a => a.n % 2 === d.numero % 2);
+      const c = mismoLado.length ? mismoLado : filas;
+      const abajo = c.filter(a => a.n <= d.numero).sort((x, y) => y.n - x.n)[0];
+      const arriba = c.filter(a => a.n >= d.numero).sort((x, y) => x.n - y.n)[0];
+      let lat, lng, ref;
+      if(abajo && arriba && arriba.n !== abajo.n){
+        const f = (d.numero - abajo.n) / (arriba.n - abajo.n);
+        lat = abajo.latitud + f * (arriba.latitud - abajo.latitud); lng = abajo.longitud + f * (arriba.longitud - abajo.longitud);
+        ref = `entre ${limpiaPlaca(abajo.placa)} y ${limpiaPlaca(arriba.placa)}`;
+      } else {
+        const a = abajo || arriba; lat = a.latitud; lng = a.longitud; ref = `placa vecina ${limpiaPlaca(a.placa)}`;
+      }
+      return {nombre:`${via} # ${p1}`, lat, lng, precision:{nivel:'cuadra', texto:`Aproximada en la misma cuadra (${ref})`}};
+    }
+    // 3) esquina: la vía que cruza, a la altura de la vía principal
+    const tiposCruce = (tipo === 'CL' || tipo === 'DG') ? ['CR', 'TV'] : ['CL', 'DG'];
+    for(const tc of tiposCruce){
+      const esquina = await consultaNomenclatura(`via='${tc} ${d.cruce}' AND placa LIKE '${d.via}-%'`);
+      if(esquina.length){
+        const lat = esquina.reduce((s, a) => s + a.latitud, 0) / esquina.length;
+        const lng = esquina.reduce((s, a) => s + a.longitud, 0) / esquina.length;
+        return {nombre:`${via} # ${p1}`, lat, lng, precision:{nivel:'esquina', texto:`Aproximada a la cuadra de ${tc} ${d.cruce} con ${via}`}};
+      }
+    }
+  }
+  return null;
+}
+
 async function geocodificar(texto){
+  // Primero: nomenclatura oficial de Medellín (exacta por placa)
+  try{
+    const oficial = await geocodificarMedellin(texto);
+    if(oficial) return [oficial];
+  }catch(e){ console.warn('Nomenclatura Medellín no disponible:', e); }
   const ciudad = (state.config.ciudad || '').trim();
   const q = ciudad && !texto.toLowerCase().includes(ciudad.split(',')[0].toLowerCase()) ? `${texto}, ${ciudad}` : texto;
   if(state.config.googleKey){
     await cargarGoogle();
     const geo = new google.maps.Geocoder();
     const {results} = await geo.geocode({address:q, region:'co', componentRestrictions:{country:'CO'}});
-    return results.map(r => ({nombre:r.formatted_address, lat:r.geometry.location.lat(), lng:r.geometry.location.lng()}));
+    return results.map(r => ({nombre:r.formatted_address, lat:r.geometry.location.lat(), lng:r.geometry.location.lng(),
+      precision:{nivel:'aprox', texto:'No está en la nomenclatura oficial; ubicada con Google. Verifique el punto.'}}));
   }
   // OpenStreetMap: limpiar "#", "No." que confunden a Nominatim
   const limpio = q.replace(/\s*(#|n[o°º]\.?)\s*/gi, ' ').replace(/\s+/g, ' ');
@@ -268,7 +357,8 @@ async function geocodificar(texto){
   const r = await fetch(url);
   if(!r.ok) throw new Error('Error del buscador de direcciones (' + r.status + ')');
   const data = await r.json();
-  return data.map(d => ({nombre:d.display_name, lat:+d.lat, lng:+d.lon}));
+  return data.map(d => ({nombre:d.display_name, lat:+d.lat, lng:+d.lon,
+    precision:{nivel:'aprox', texto:'No está en la nomenclatura oficial; ubicación aproximada de OpenStreetMap. Verifique el punto y arrástrelo si está mal.'}}));
 }
 function parsearCoords(t){
   let m = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/) ||
@@ -318,10 +408,11 @@ function render(){
 }
 
 /* ================= Consulta ================= */
-function consultar(lat, lng, etiqueta){
-  $('candidatos').innerHTML = '';
+function consultar(lat, lng, etiqueta, precision){
   capaConsulta.clearLayers();
-  L.marker([lat, lng]).bindTooltip(esc(etiqueta || 'Dirección consultada')).addTo(capaConsulta);
+  L.marker([lat, lng], {draggable:true}).bindTooltip(esc(etiqueta || 'Dirección consultada') + '<br><i>Arrástreme si el punto no es exacto</i>')
+    .on('dragend', e => { const p = e.target.getLatLng(); consultar(p.lat, p.lng, (etiqueta || 'Punto').replace(/ \(ajustado a mano\)$/, '') + ' (ajustado a mano)', {nivel:'manual', texto:'Punto ajustado a mano'}); })
+    .addTo(capaConsulta);
   const sec = sectorDe(lat, lng);
   const lista = (sec ? misFarmacias() : [])
     .map(f => ({...f, km: distKm(lat, lng, f.lat, f.lng), mismo: sec && dentro(f.lat, f.lng, sec.puntos)}))
@@ -330,6 +421,7 @@ function consultar(lat, lng, etiqueta){
   const mejor = lista[0];
 
   let html = `<div class="card"><div class="hint">${esc(etiqueta || `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}</div>`;
+  if(precision) html += `<div class="prec p-${precision.nivel}">${esc(precision.texto)}</div>`;
   if(sec){
     html += `<div style="font-size:16px;font-weight:700;margin-top:4px">${esc(grupoDe(sec))}</div>
              <div class="big"><span class="badge b${sec.cuadrante}" style="font-size:20px">Cuadrante ${sec.cuadrante}</span></div>
@@ -378,14 +470,14 @@ $('f-buscar').addEventListener('submit', async e => {
     const res = await geocodificar(t);
     if(!res.length){ st.className = 'status err'; st.textContent = 'No se encontró la dirección. Pruebe agregando el barrio, o haga clic en el mapa.'; return; }
     st.textContent = '';
-    if(res.length === 1) return consultar(res[0].lat, res[0].lng, res[0].nombre);
+    if(res.length === 1) return consultar(res[0].lat, res[0].lng, res[0].nombre, res[0].precision);
     st.textContent = 'Varias coincidencias. Elija una:';
     $('candidatos').innerHTML = res.map((r, i) => `<button class="cand" data-i="${i}">${esc(r.nombre)}</button>`).join('');
-    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { st.textContent = ''; const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre); });
+    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { st.textContent = ''; const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre, r.precision); });
     // vista previa: consultar la primera
-    consultar(res[0].lat, res[0].lng, res[0].nombre);
+    consultar(res[0].lat, res[0].lng, res[0].nombre, res[0].precision);
     $('candidatos').innerHTML = `<p class="status">¿No es esta? Elija otra:</p>` + res.slice(1).map((r, i) => `<button class="cand" data-i="${i+1}">${esc(r.nombre)}</button>`).join('');
-    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre); });
+    $('candidatos').querySelectorAll('.cand').forEach(b => b.onclick = () => { const r = res[+b.dataset.i]; consultar(r.lat, r.lng, r.nombre, r.precision); });
     st.textContent = '';
   }catch(err){ st.className = 'status err'; st.textContent = err.message; }
 });
@@ -513,6 +605,7 @@ $('fa-ubicar').onclick = async () => {
     const r = await geocodificar(t);
     if(!r.length){ st.className = 'status err'; st.textContent = 'No se encontró. Use "Marcar en mapa".'; return; }
     ubicacionFarmacia = {lat:r[0].lat, lng:r[0].lng}; mostrarUbicFarmacia();
+    if(r[0].precision) st.textContent += ' · ' + r[0].precision.texto;
     st.textContent += ' — verifique que el punto esté bien; si no, use "Marcar en mapa".';
   }catch(err){ st.className = 'status err'; st.textContent = err.message; }
 };
