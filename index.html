@@ -34,7 +34,8 @@
   .hint{font-size:12px;color:var(--mut);margin:6px 0}
   .card{border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0;background:#fff}
   .badge{display:inline-block;padding:3px 10px;border-radius:999px;color:#fff;font-weight:700;font-size:14px}
-  .b1{background:var(--c1)} .b2{background:var(--c2)} .b0{background:#9ca3af}
+  .b1{background:#2563eb} .b2{background:#ea580c} .b3{background:#7c3aed} .b4{background:#16a34a} .b0{background:#9ca3af}
+  .cq{color:#fff;font-weight:700;font-size:11px;padding:2px 7px;border-radius:6px;white-space:nowrap;display:inline-block;transform:translate(-50%,-50%);box-shadow:0 1px 3px rgba(0,0,0,.3)}
   .big{font-size:22px;font-weight:700;margin:6px 0}
   ul.list{list-style:none;padding:0;margin:10px 0}
   ul.list li{border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px}
@@ -217,6 +218,34 @@ const capaFarmacias = L.layerGroup().addTo(map);
 const capaConsulta = L.layerGroup().addTo(map);
 const capaDibujo = L.layerGroup().addTo(map);
 
+/* ================= Cuadrantes de cada punto de venta ================= */
+// Alrededor de cada farmacia: C1 Norte, C2 Sur, C3 Occidente, C4 Oriente (cuñas de 90° centradas en cada punto cardinal)
+const CUADS = {
+  1: {nombre:'Norte', color:'#2563eb', ang:0},
+  2: {nombre:'Sur', color:'#ea580c', ang:180},
+  3: {nombre:'Occidente', color:'#7c3aed', ang:270},
+  4: {nombre:'Oriente', color:'#16a34a', ang:90}
+};
+const capaCuadrantes = L.layerGroup().addTo(map);
+function cuadranteDe(f, lat, lng){
+  const dx = (lng - f.lng) * Math.cos(f.lat * Math.PI / 180), dy = lat - f.lat;
+  const a = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;   // 0 = norte, 90 = oriente
+  return (a >= 315 || a < 45) ? 1 : a < 135 ? 4 : a < 225 ? 2 : 3;
+}
+function puntoA(f, km, ang){
+  const t = ang * Math.PI / 180;
+  return [f.lat + km / 111.32 * Math.cos(t), f.lng + km / (111.32 * Math.cos(f.lat * Math.PI / 180)) * Math.sin(t)];
+}
+function dibujarCuadrantes(f, km){
+  capaCuadrantes.clearLayers();
+  for(const [n, c] of Object.entries(CUADS)){
+    const pts = [[f.lat, f.lng]];
+    for(let a = c.ang - 45; a <= c.ang + 45; a += 3) pts.push(puntoA(f, km, a));
+    L.polygon(pts, {color:c.color, weight:1, fillOpacity:.13, interactive:false}).addTo(capaCuadrantes);
+    L.marker(puntoA(f, km * 0.72, c.ang), {interactive:false, icon:L.divIcon({className:'', iconSize:null, html:`<div class="cq" style="background:${c.color}">C${n} ${c.nombre}</div>`})}).addTo(capaCuadrantes);
+  }
+}
+
 let modo = null; // null | 'dibujar' | 'pick'
 let puntosDibujo = [];
 let ubicacionFarmacia = null;
@@ -370,8 +399,8 @@ function parsearCoords(t){
 function render(){
   capaSectores.clearLayers();
   for(const s of misSectores()){
-    L.polygon(s.puntos, {color:COLORES[s.cuadrante], weight:2, fillOpacity:.15})
-      .bindTooltip(`${esc(s.nombre)} · Cuadrante ${s.cuadrante}`, {sticky:true})
+    L.polygon(s.puntos, {color:'#475569', weight:2, fillOpacity:.06})
+      .bindTooltip(esc(grupoDe(s)), {sticky:true})
       .on('click', e => mapClick(e))
       .addTo(capaSectores);
   }
@@ -379,18 +408,18 @@ function render(){
   for(const f of misFarmacias()){
     L.marker([f.lat, f.lng], {icon: L.divIcon({className:'', html:'<div class="pin">+</div>', iconSize:[26,26], iconAnchor:[13,13]})})
       .bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.direccion)}${f.telefono ? '<br>Tel: '+esc(f.telefono) : ''}`)
+      .on('click', () => dibujarCuadrantes(f, 1))
       .addTo(capaFarmacias);
   }
   // lista sectores
   $('s-lista').innerHTML = misSectores().length ? misSectores().map(s => {
     const n = state.farmacias.filter(f => dentro(f.lat, f.lng, s.puntos)).length;
-    return `<li><span class="badge b${s.cuadrante}" style="font-size:11px">C${s.cuadrante}</span> <b>${esc(s.nombre)}</b>
+    return `<li><b>${esc(s.nombre)}</b>
       <span class="hint">· ${n} farmacia(s)</span>${s.barrios ? `<div class="hint">Barrios: ${esc(s.barrios)}</div>` : ''}
       <div class="acts">
         <button class="btn sm" onclick="verSector('${s.id}')">Ver</button>
         <button class="btn sm" onclick="renombrarSector('${s.id}')">Renombrar</button>
         <button class="btn sm" onclick="editarSector('${s.id}')">Editar puntos</button>
-        <button class="btn sm" onclick="cambiarCuadrante('${s.id}')">Pasar a C${s.cuadrante==1?2:1}</button>
         <button class="btn sm dan" onclick="eliminarSector('${s.id}')">Eliminar</button>
       </div></li>`;
   }).join('') : '<p class="hint">Aún no hay sectores.</p>';
@@ -409,7 +438,7 @@ function render(){
 
 /* ================= Consulta ================= */
 function consultar(lat, lng, etiqueta, precision){
-  capaConsulta.clearLayers();
+  capaConsulta.clearLayers(); capaCuadrantes.clearLayers();
   L.marker([lat, lng], {draggable:true}).bindTooltip(esc(etiqueta || 'Dirección consultada') + '<br><i>Arrástreme si el punto no es exacto</i>')
     .on('dragend', e => { const p = e.target.getLatLng(); consultar(p.lat, p.lng, (etiqueta || 'Punto').replace(/ \(ajustado a mano\)$/, '') + ' (ajustado a mano)', {nivel:'manual', texto:'Punto ajustado a mano'}); })
     .addTo(capaConsulta);
@@ -423,9 +452,10 @@ function consultar(lat, lng, etiqueta, precision){
   let html = `<div class="card"><div class="hint">${esc(etiqueta || `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}</div>`;
   if(precision) html += `<div class="prec p-${precision.nivel}">${esc(precision.texto)}</div>`;
   if(sec){
-    html += `<div style="font-size:16px;font-weight:700;margin-top:4px">${esc(grupoDe(sec))}</div>
-             <div class="big"><span class="badge b${sec.cuadrante}" style="font-size:20px">Cuadrante ${sec.cuadrante}</span></div>
-             <div class="hint">${esc(sec.nombre)}</div></div>`;
+    const cq = mejor ? cuadranteDe(mejor, lat, lng) : null;
+    html += `<div style="font-size:16px;font-weight:700;margin-top:4px">${esc(grupoDe(sec))}</div>` +
+      (cq ? `<div class="big"><span class="badge b${cq}" style="font-size:20px">Cuadrante ${cq} · ${CUADS[cq].nombre}</span></div>
+             <div class="hint">Respecto al punto de venta ${esc(mejor.nombre)}</div>` : '') + `</div>`;
   } else {
     html += `</div><div class="alerta"><div class="t">⚠ Dirección de otra flota</div>
              ${misSectores().length ? `Esta dirección no pertenece a <b>${esc(flota)}</b>. Remita el pedido a la flota correspondiente.`
@@ -434,7 +464,7 @@ function consultar(lat, lng, etiqueta, precision){
 
   if(mejor){
     html += `<div class="card"><div class="hint">Farmacia recomendada</div>
-      <div style="font-size:16px;font-weight:700;margin:4px 0">${esc(mejor.nombre)}${mejor.mismo ? '<span class="tag">mismo cuadrante</span>' : ''}</div>
+      <div style="font-size:16px;font-weight:700;margin:4px 0">${esc(mejor.nombre)}</div>
       <div>${esc(mejor.direccion)}</div>
       ${mejor.telefono ? `<div>Tel: ${esc(mejor.telefono)}</div>` : ''}
       <div style="margin-top:6px"><b>${fmtDist(mejor.km)}</b> en línea recta ·
@@ -442,12 +472,13 @@ function consultar(lat, lng, etiqueta, precision){
     const otras = lista.filter(f => f.id !== mejor.id).slice(0, 4);
     if(otras.length){
       html += `<div class="card"><div class="hint">Otras cercanas</div>` + otras.map(f => `
-        <div class="farm"><div><b>${esc(f.nombre)}</b>${f.mismo ? '<span class="tag">mismo cuadrante</span>' : ''}<br>
+        <div class="farm"><div><b>${esc(f.nombre)}</b> <span class="badge b${cuadranteDe(f, lat, lng)}" style="font-size:10px;padding:1px 6px">C${cuadranteDe(f, lat, lng)}</span><br>
           <span class="hint">${esc(f.direccion)}</span><br>
           <a href="https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${f.lat},${f.lng}" target="_blank" rel="noopener">Cómo llegar</a></div>
           <div class="d">${fmtDist(f.km)}</div></div>`).join('') + '</div>';
     }
-    L.polyline([[lat, lng], [mejor.lat, mejor.lng]], {color:'#16a34a', dashArray:'6 6', weight:3}).addTo(capaConsulta);
+    dibujarCuadrantes(mejor, Math.max(0.6, mejor.km * 1.4));
+    L.polyline([[lat, lng], [mejor.lat, mejor.lng]], {color:'#111827', dashArray:'6 6', weight:3}).addTo(capaConsulta);
     L.marker([mejor.lat, mejor.lng], {icon: L.divIcon({className:'', html:'<div class="pin best">+</div>', iconSize:[26,26], iconAnchor:[13,13]}), zIndexOffset:1000}).addTo(capaConsulta);
     map.fitBounds(L.latLngBounds([[lat, lng], [mejor.lat, mejor.lng]]).pad(0.4), {maxZoom:17});
   } else {
@@ -626,7 +657,7 @@ $('fa-guardar').onclick = () => {
   if(!enFlota(datos.lat, datos.lng)) alert('Guardada, pero queda fuera de los límites de ' + flota + ', así que no se mostrará en esta flota.');
   guardar(); limpiarFormFarmacia(); render();
 };
-window.verFarmacia = id => { const f = state.farmacias.find(x => x.id === id); map.setView([f.lat, f.lng], 17); };
+window.verFarmacia = id => { const f = state.farmacias.find(x => x.id === id); dibujarCuadrantes(f, 1); map.setView([f.lat, f.lng], 15); };
 window.editarFarmacia = id => {
   const f = state.farmacias.find(x => x.id === id);
   $('fa-id').value = f.id; $('fa-nombre').value = f.nombre; $('fa-dir').value = f.direccion; $('fa-tel').value = f.telefono || '';
@@ -809,7 +840,7 @@ function verFlota(){
 function elegirFlota(nombre){
   flota = nombre; sessionStorage.setItem('flota', nombre);
   $('flota-actual').textContent = nombre; $('modal-flota').hidden = true;
-  capaConsulta.clearLayers(); $('resultado').innerHTML = ''; $('candidatos').innerHTML = '';
+  capaConsulta.clearLayers(); capaCuadrantes.clearLayers(); $('resultado').innerHTML = ''; $('candidatos').innerHTML = '';
   render(); verFlota();
 }
 function pedirFlota(){
