@@ -157,6 +157,10 @@
     <button id="publicar" class="btn pri">Publicar cambios (descargar datos.js)</button>
     <div id="pub-status" class="status"></div>
     <hr>
+    <label>PDV de remisión por flota</label>
+    <p class="hint">Si una dirección es de otra flota, la alerta dice que se envíe a este PDV. Sin PDV asignado se sugiere la farmacia más cercana de esa flota. Publique los cambios para que los vean los PDV.</p>
+    <div id="destinos"></div>
+    <hr>
     <div class="row">
       <button id="exp" class="btn">Exportar datos (JSON)</button>
       <button id="imp" class="btn">Importar (JSON / KML / GeoJSON)</button>
@@ -226,12 +230,14 @@ if(window.DATOS_BASE){
     state.sectores = copia(DATOS_BASE.sectores);
     state.farmacias = copia(DATOS_BASE.farmacias || []);
     state.flotas = copia(DATOS_BASE.flotas || []);
+    state.pdvDestino = copia(DATOS_BASE.pdvDestino || {});
     state.baseVersion = DATOS_BASE.version;
   } else if(state.baseVersion !== DATOS_BASE.version){
     // nueva versión de datos.js: sus sectores y farmacias reemplazan las copias guardadas en este navegador
     const idsS = new Set(DATOS_BASE.sectores.map(s => s.id)), idsF = new Set((DATOS_BASE.farmacias || []).map(f => f.id));
     state.sectores = [...state.sectores.filter(s => !idsS.has(s.id)), ...copia(DATOS_BASE.sectores)];
     state.farmacias = [...state.farmacias.filter(f => !idsF.has(f.id) && f.direccion !== '(sin dirección en OSM)'), ...copia(DATOS_BASE.farmacias || [])];
+    state.pdvDestino = copia(DATOS_BASE.pdvDestino || {});
     state.baseVersion = DATOS_BASE.version;
   }   // misma versión: el admin conserva sus cambios (también lo que borró)
   guardar();
@@ -407,7 +413,21 @@ function parsearCoords(t){
 }
 
 /* ================= Render ================= */
+function renderDestinos(){
+  state.pdvDestino = state.pdvDestino || {};
+  $('destinos').innerHTML = listaFlotas().map(g => {
+    const ops = state.farmacias.filter(f => f.grupo === g).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', {numeric:true}));
+    return `<div style="margin:6px 0"><div class="hint" style="margin-bottom:2px">${esc(g)}</div>
+      <select data-flota="${esc(g)}"><option value="">Más cercana (automático)</option>
+      ${ops.map(f => `<option value="${esc(f.id)}"${state.pdvDestino[g] === f.id ? ' selected' : ''}>${esc(f.nombre)}</option>`).join('')}</select></div>`;
+  }).join('');
+  $('destinos').querySelectorAll('select').forEach(s => s.onchange = () => {
+    if(s.value) state.pdvDestino[s.dataset.flota] = s.value; else delete state.pdvDestino[s.dataset.flota];
+    guardar();
+  });
+}
 function render(){
+  renderDestinos();
   capaSectores.clearLayers();
   for(const s of misSectores()){
     L.polygon(s.puntos, {color:COLORES[s.cuadrante], weight:2, fillOpacity:.15})
@@ -472,11 +492,13 @@ function consultar(lat, lng, etiqueta, precision){
     let sugerencia = '';
     if(otro){
       const g = grupoDe(otro);
-      const farm = state.farmacias
+      // PDV asignado a esa flota (Ajustes > PDV de remisión); si no tiene, la farmacia más cercana de la flota
+      const asignada = state.farmacias.find(f => f.id === (state.pdvDestino || {})[g]);
+      const farm = asignada ? {...asignada, km: distKm(lat, lng, asignada.lat, asignada.lng)} : state.farmacias
         .filter(f => f.grupo ? f.grupo === g : state.sectores.some(s => grupoDe(s) === g && dentro(f.lat, f.lng, s.puntos)))
         .map(f => ({...f, km: distKm(lat, lng, f.lat, f.lng)})).sort((a, b) => a.km - b.km)[0];
       sugerencia = `<div class="sugerencia">Pertenece a <b>${esc(g)}</b> · <span class="badge b${otro.cuadrante}" style="font-size:12px">Cuadrante ${otro.cuadrante}</span>
-        ${farm ? `<div style="margin-top:6px">Farmacia sugerida: <b>${esc(farm.nombre)}</b> · ${fmtDist(farm.km)}<br><span class="hint">${esc(farm.direccion)}${farm.telefono ? ' · Tel: ' + esc(farm.telefono) : ''}</span></div>` : ''}
+        ${farm ? `<div style="margin-top:6px">${asignada ? 'Enviar al PDV' : 'Farmacia sugerida'}: <b>${esc(farm.nombre)}</b> · ${fmtDist(farm.km)}<br><span class="hint">${esc(farm.direccion)}${farm.telefono ? ' · Tel: ' + esc(farm.telefono) : ''}</span></div>` : ''}
         <button class="btn sm" style="margin-top:8px" onclick="verEnFlota(${JSON.stringify(g).replace(/"/g, '&quot;')}, ${lat}, ${lng}, ${JSON.stringify(etiqueta || '').replace(/"/g, '&quot;')})">Ver en ${esc(g)}</button></div>`;
     } else if(misSectores().length){
       sugerencia = '<div class="sugerencia">No está dentro de ninguna flota registrada.</div>';
@@ -777,7 +799,7 @@ $('publicar').onclick = async () => {
     cabecera = t.slice(0, t.indexOf('window.DATOS_BASE')).replace(/\/\/ Publicado desde la página.*\n/g, '');
   }catch(e){}
   const version = new Date().toISOString();
-  const datos = {version, sectores:state.sectores, farmacias:state.farmacias, flotas:state.flotas || []};
+  const datos = {version, sectores:state.sectores, farmacias:state.farmacias, flotas:state.flotas || [], pdvDestino:state.pdvDestino || {}};
   const js = cabecera + `// Publicado desde la página (botón Publicar cambios) el ${new Date().toLocaleString('es-CO')}\n` +
              'window.DATOS_BASE = ' + JSON.stringify(datos) + ';\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([js], {type:'text/javascript'}));
