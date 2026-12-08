@@ -70,6 +70,7 @@
   .bl .n{flex:1;min-width:0} .bl input[type=time]{width:118px;padding:4px 6px}
   .nube{font-size:11px;color:var(--mut)}
   .modal input{margin-bottom:8px}
+  #modal-login{z-index:6000}
   hr{border:0;border-top:1px solid var(--bd);margin:14px 0}
   .pin{background:var(--ok);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
   .pin.best{background:#15803d;transform:scale(1.25)}
@@ -1060,7 +1061,7 @@ const datosNube = () => JSON.parse(JSON.stringify({
 }));
 function estadoNube(t){ $('nube-estado').textContent = t; }
 function subirNube(){
-  if(!NUBE || !nube.listo || !nube.admin) return;
+  if(!NUBE || !nube || !nube.listo || !nube.admin) return;   // nube aún no iniciada al cargar
   clearTimeout(nube.timer);
   estadoNube('· guardando...');
   nube.timer = setTimeout(async () => {
