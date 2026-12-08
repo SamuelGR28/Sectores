@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Datos de la página: todos (PDV) leen; solo los administradores escriben.
+    match /app/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+    // Lista de administradores: un documento por correo (en minúsculas). Se crean a mano en la consola.
+    match /admins/{correo} {
+      allow read: if request.auth != null && request.auth.token.email.lower() == correo;
+      allow write: if false;
+    }
+  }
+}

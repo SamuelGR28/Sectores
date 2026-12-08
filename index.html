@@ -61,7 +61,15 @@
   .status.err{color:#b91c1c}
   .drawing{background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px;font-size:13px;margin:8px 0}
   body:not(.admin) .solo-admin{display:none!important}
+  body:not(.nube) .solo-nube{display:none!important} body.nube .sin-nube{display:none!important}
   .admin-bar{margin-top:6px;font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;display:flex;justify-content:space-between;align-items:center}
+  .barrio{margin-top:6px;font-size:13px}
+  .limite{margin-top:6px;font-size:13px;padding:6px 8px;border-radius:6px}
+  .limite.ok{background:#dcfce7;color:#166534} .limite.tarde{background:#fee2e2;color:#991b1b;font-weight:600}
+  .bl{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--bd)}
+  .bl .n{flex:1;min-width:0} .bl input[type=time]{width:118px;padding:4px 6px}
+  .nube{font-size:11px;color:var(--mut)}
+  .modal input{margin-bottom:8px}
   hr{border:0;border-top:1px solid var(--bd);margin:14px 0}
   .pin{background:var(--ok);color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
   .pin.best{background:#15803d;transform:scale(1.25)}
@@ -74,12 +82,13 @@
     <h1>Cuadrantes y farmacias</h1>
     <p>Escriba una dirección para ver su cuadrante y la farmacia más cercana.</p>
     <div class="flota-bar"><span>Flota: <b id="flota-actual">—</b></span><button id="flota-cambiar" class="btn sm">Cambiar flota</button></div>
-    <div class="admin-bar solo-admin"><span>Modo administrador</span><button id="admin-salir" class="btn sm">Salir de admin</button></div>
+    <div class="admin-bar solo-admin"><span>Modo administrador <span id="admin-quien"></span> <span id="nube-estado" class="nube"></span></span><button id="admin-salir" class="btn sm">Salir de admin</button></div>
   </header>
   <nav class="tabs solo-admin">
     <button data-tab="consulta" class="on">Consultar</button>
     <button data-tab="sectores">Sectores</button>
     <button data-tab="farmacias">Farmacias</button>
+    <button data-tab="barrios">Barrios</button>
     <button data-tab="ajustes">Ajustes</button>
   </nav>
 
@@ -140,6 +149,16 @@
     <ul id="f-lista" class="list"></ul>
   </section>
 
+  <!-- BARRIOS -->
+  <section id="tab-barrios" hidden>
+    <p class="hint">Hora límite de entrega por barrio. Al consultar una dirección se muestra la hora límite de su barrio y se avisa si ya pasó.</p>
+    <input id="b-filtro" placeholder="Buscar barrio o comuna" autocomplete="off">
+    <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="b-mios" checked style="width:auto"> Solo barrios de mi flota</label>
+    <div class="row"><input type="time" id="b-todos-hora" style="max-width:130px"><button id="b-todos" class="btn sm">Poner a todos los de la lista</button></div>
+    <div id="b-resumen" class="status"></div>
+    <div id="b-lista"></div>
+  </section>
+
   <!-- AJUSTES -->
   <section id="tab-ajustes" hidden>
     <label>Ciudad base (se agrega a las búsquedas)</label>
@@ -150,12 +169,16 @@
     <button id="cfg-guardar" class="btn pri">Guardar ajustes</button>
     <div id="cfg-status" class="status"></div>
     <hr>
+    <div class="solo-nube"><label>Base de datos en la nube</label>
+      <p class="hint">Conectado a Firebase: cada cambio se guarda en la nube y los PDV lo ven al instante.</p></div>
+    <div class="sin-nube">
     <label>Publicar para los PDV</label>
     <p class="hint">Los cambios que hace aquí solo quedan en este navegador. Para que los vean los PDV:
       1) pulse el botón y se descarga <b>datos.js</b>; 2) abra <a href="https://github.com/SamuelGR28/Sectores/upload/main" target="_blank" rel="noopener">la carpeta del proyecto en GitHub</a>,
       arrastre el archivo y pulse <b>Commit changes</b>. En 1 o 2 minutos todos los PDV ven los cambios.</p>
     <button id="publicar" class="btn pri">Publicar cambios (descargar datos.js)</button>
     <div id="pub-status" class="status"></div>
+    </div>
     <hr>
     <label>PDV de remisión por flota</label>
     <p class="hint">Si una dirección es de otra flota, la alerta dice que se envíe a este PDV. Sin PDV asignado se sugiere la farmacia más cercana de esa flota. Publique los cambios para que los vean los PDV.</p>
@@ -174,6 +197,17 @@
   </section>
 </aside>
 <div id="map"></div>
+<div id="modal-login" class="modal" hidden>
+  <div class="caja">
+    <h2>Acceso de administrador</h2>
+    <form id="f-login">
+      <input id="login-correo" type="email" placeholder="Correo" autocomplete="username" required>
+      <input id="login-clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+      <div class="row"><button class="btn pri" style="width:auto">Entrar</button><button type="button" id="login-cerrar" class="btn" style="width:auto">Cancelar</button></div>
+      <div id="login-status" class="status"></div>
+    </form>
+  </div>
+</div>
 <div id="modal-flota" class="modal" hidden>
   <div class="caja">
     <h2>¿Qué flota es?</h2>
@@ -187,6 +221,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="datos.js"></script>
+<script src="barrios.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 /* ================= Estado ================= */
 const LS_KEY = 'cuadrantes-farmacias-v1';
@@ -209,7 +245,9 @@ function aplicarAdmin(si){
     document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'consulta'));
   }
 }
+const NUBE = !!window.FIREBASE_CONFIG;   // Firebase configurado en firebase-config.js
 (async () => {
+  if(NUBE) return;   // con Firebase el acceso de admin es con correo y contraseña (ver "Nube")
   const url = new URL(location.href), clave = url.searchParams.get('admin');
   if(clave !== null){
     if(await sha256(clave) === ADMIN_HASH) localStorage.setItem(ADMIN_KEY, ADMIN_HASH);
@@ -221,16 +259,17 @@ function cargar(){
   try{ const s = JSON.parse(localStorage.getItem(LS_KEY)); if(s && s.sectores) return s; }catch(e){}
   return {config:{ciudad:'Medellín, Antioquia', googleKey:''}, sectores:[], farmacias:[]};
 }
-function guardar(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+function guardar(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); if(typeof subirNube === 'function') subirNube(); }
 // Sectores base (datos.js): se agregan si no están ya guardados en este navegador
 if(window.DATOS_BASE){
   const copia = x => JSON.parse(JSON.stringify(x));
-  if(localStorage.getItem(ADMIN_KEY) !== ADMIN_HASH){
-    // PDV: siempre exactamente lo publicado en datos.js
+  if(NUBE || localStorage.getItem(ADMIN_KEY) !== ADMIN_HASH){
+    // PDV (o nube): se parte de lo publicado en datos.js; con Firebase luego llega lo de la nube
     state.sectores = copia(DATOS_BASE.sectores);
     state.farmacias = copia(DATOS_BASE.farmacias || []);
     state.flotas = copia(DATOS_BASE.flotas || []);
     state.pdvDestino = copia(DATOS_BASE.pdvDestino || {});
+    state.horarios = copia(DATOS_BASE.horarios || {});
     state.baseVersion = DATOS_BASE.version;
   } else if(state.baseVersion !== DATOS_BASE.version){
     // nueva versión de datos.js: sus sectores y farmacias reemplazan las copias guardadas en este navegador
@@ -238,6 +277,7 @@ if(window.DATOS_BASE){
     state.sectores = [...state.sectores.filter(s => !idsS.has(s.id)), ...copia(DATOS_BASE.sectores)];
     state.farmacias = [...state.farmacias.filter(f => !idsF.has(f.id) && f.direccion !== '(sin dirección en OSM)'), ...copia(DATOS_BASE.farmacias || [])];
     state.pdvDestino = copia(DATOS_BASE.pdvDestino || {});
+    state.horarios = copia(DATOS_BASE.horarios || {});
     state.baseVersion = DATOS_BASE.version;
   }   // misma versión: el admin conserva sus cambios (también lo que borró)
   guardar();
@@ -255,14 +295,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 
 /* ================= Mapa ================= */
 const map = L.map('map', {doubleClickZoom:false}).setView([6.2442, -75.5812], 13);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, attribution: '&copy; OpenStreetMap'
-}).addTo(map);
+const BASES = {
+  'Calles (OpenStreetMap)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'&copy; OpenStreetMap'}),
+  'Calles (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Tiles &copy; Esri'}),
+  'Satélite (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Imágenes &copy; Esri'})
+};
+const baseGuardada = localStorage.getItem('mapa-base');
+(BASES[baseGuardada] || BASES['Calles (OpenStreetMap)']).addTo(map);
+L.control.layers(BASES, null, {position:'topright'}).addTo(map);
+map.on('baselayerchange', e => localStorage.setItem('mapa-base', e.name));
 const capaSectores = L.layerGroup().addTo(map);
 const capaFarmacias = L.layerGroup().addTo(map);
 const capaConsulta = L.layerGroup().addTo(map);
 const capaDibujo = L.layerGroup().addTo(map);
+const capaBarrios = L.layerGroup();   // solo visible en la pestaña Barrios
 
+let tabActual = 'consulta';
 let modo = null; // null | 'dibujar' | 'pick'
 let puntosDibujo = [];
 let ubicacionFarmacia = null;
@@ -275,6 +323,35 @@ function dentro(lat, lng, poly){
     if(((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) ins = !ins;
   }
   return ins;
+}
+/* ---- Barrios (barrios.js) ---- */
+const BARRIOS = (window.BARRIOS || []).map(b => {
+  const pts = b.g.flatMap(pol => pol[0]);
+  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]);
+  return {...b, bb:[Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)],
+          ctr:[la.reduce((s, x) => s + x, 0) / la.length, lo.reduce((s, x) => s + x, 0) / lo.length]};
+});
+function barrioDe(lat, lng){
+  return BARRIOS.find(b => lat >= b.bb[0] && lat <= b.bb[2] && lng >= b.bb[1] && lng <= b.bb[3] &&
+    b.g.some(pol => dentro(lat, lng, pol[0]) && !pol.slice(1).some(hueco => dentro(lat, lng, hueco)))) || null;
+}
+const fmtHora = hhmm => { const [H, M] = hhmm.split(':').map(Number); return `${(H % 12) || 12}:${String(M).padStart(2, '0')} ${H < 12 ? 'a. m.' : 'p. m.'}`; };
+function minutosAhora(){   // hora de Colombia, aunque el equipo tenga otra zona horaria
+  const [H, M] = new Intl.DateTimeFormat('en-GB', {timeZone:'America/Bogota', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date()).split(':').map(Number);
+  return H * 60 + M;
+}
+function htmlBarrio(lat, lng){
+  const b = barrioDe(lat, lng);
+  if(!b) return '';
+  let html = `<div class="barrio">Barrio: <b>${esc(b.n)}</b> <span class="hint">· ${esc(b.m)}</span></div>`;
+  const lim = (state.horarios || {})[b.c];
+  if(lim){
+    const [H, M] = lim.split(':').map(Number), falta = H * 60 + M - minutosAhora();
+    html += falta >= 0
+      ? `<div class="limite ok">Hora límite de entrega: <b>${fmtHora(lim)}</b> · faltan ${falta >= 60 ? Math.floor(falta / 60) + ' h ' : ''}${falta % 60} min</div>`
+      : `<div class="limite tarde">⚠ Ya pasó la hora límite de entrega de hoy en este barrio (${fmtHora(lim)})</div>`;
+  }
+  return html;
 }
 function sectorDe(lat, lng){ return misSectores().find(s => dentro(lat, lng, s.puntos)) || null; }
 function distKm(a, b, c, d){
@@ -313,10 +390,13 @@ function parsearNomenclatura(texto){
   const t = texto.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/N[°º]|\bNO\b\.?|\bNRO\b\.?|\bNUM(ERO)?\b\.?/g, ' # ')
     .replace(/[.,]/g, ' ').replace(/-/g, ' - ').replace(/\s+/g, ' ').trim();
-  const m = t.match(/^([A-Z]+)\s*(\d+)\s*([A-Z]{0,3}(?:\s?BIS)?)\s*(SUR|ESTE)?\s*#?\s*(\d+)\s*([A-Z]{0,3})\s*(SUR|ESTE)?\s*-?\s*(\d+)/);
+  // la dirección puede venir con texto antes (barrio, "Apto 301", etc.): se busca el primer tipo de vía válido
+  let m = null, tipo = null;
+  for(const x of t.matchAll(/\b([A-Z]+)\s*(\d+)\s*([A-Z]{0,3}(?:\s?BIS)?)\s*(SUR|ESTE)?\s*#?\s*(\d+)\s*([A-Z]{0,3})\s*(SUR|ESTE)?\s*-?\s*(\d+)/g)){
+    tipo = TIPOS_VIA.find(([re]) => re.test(x[1]));
+    if(tipo){ m = x; break; }
+  }
   if(!m) return null;
-  const tipo = TIPOS_VIA.find(([re]) => re.test(m[1]));
-  if(!tipo) return null;
   const limpia = s => (s || '').replace(/\s+/g, '');
   return {
     tipo: tipo[1],
@@ -382,12 +462,44 @@ async function geocodificarMedellin(texto){
   return null;
 }
 
+// Área metropolitana del Valle de Aburrá (Medellín, Bello, Envigado, Itagüí, Sabaneta, La Estrella...)
+const EXTENSION_AMVA = {xmin:-75.75, ymin:6.05, xmax:-75.40, ymax:6.45};
+async function geocodificarEsri(texto){
+  const q = /medell|envigado|itag|bello|sabaneta|estrella|caldas|copacabana|girardota|barbosa|antioquia/i.test(texto) ? texto : texto + ', Medellín';
+  const url = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?' + new URLSearchParams({
+    SingleLine:q, f:'json', countryCode:'COL', maxLocations:'6', outFields:'Addr_type,Match_addr',
+    location:'-75.58,6.24', searchExtent:JSON.stringify({...EXTENSION_AMVA, spatialReference:{wkid:4326}})
+  });
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Esri respondió ' + r.status);
+  const j = await r.json();
+  if(j.error) throw new Error(j.error.message);
+  const dir = ['PointAddress', 'Subaddress', 'StreetAddress', 'StreetInt'];
+  const vistos = new Set();
+  const cands = (j.candidates || []).filter(c => c.score >= 80)
+    .filter(c => { const k = c.address; if(vistos.has(k)) return false; vistos.add(k); return true; })
+    .map(c => {
+      const tipo = c.attributes?.Addr_type || '';
+      return {nombre:c.address, lat:c.location.y, lng:c.location.x, score:c.score, tipo,
+        precision: dir.includes(tipo)
+          ? {nivel:'cuadra', texto:'Ubicada con el buscador de Esri (dirección aproximada en la cuadra). Verifique el punto.'}
+          : {nivel:'aprox', texto:'Ubicada con el buscador de Esri (lugar o calle, no la placa). Verifique el punto y arrástrelo si está mal.'}};
+    });
+  // si la mejor es una dirección casi segura, no se ofrecen alternativas
+  if(cands[0] && dir.includes(cands[0].tipo) && cands[0].score >= 97) return [cands[0]];
+  return cands;
+}
 async function geocodificar(texto){
   // Primero: nomenclatura oficial de Medellín (exacta por placa)
   try{
     const oficial = await geocodificarMedellin(texto);
     if(oficial) return [oficial];
   }catch(e){ console.warn('Nomenclatura Medellín no disponible:', e); }
+  // Segundo: buscador de Esri (sin clave), bueno con direcciones colombianas y el área metropolitana
+  try{
+    const esri = await geocodificarEsri(texto);
+    if(esri.length) return esri;
+  }catch(e){ console.warn('Buscador Esri no disponible:', e); }
   const ciudad = (state.config.ciudad || '').trim();
   const q = ciudad && !texto.toLowerCase().includes(ciudad.split(',')[0].toLowerCase()) ? `${texto}, ${ciudad}` : texto;
   if(state.config.googleKey){
@@ -426,8 +538,51 @@ function renderDestinos(){
     guardar();
   });
 }
+function barriosVisibles(){
+  const f = ($('b-filtro').value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const sin = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return BARRIOS.filter(b => (!$('b-mios').checked || enFlota(b.ctr[0], b.ctr[1]) || b.g.some(pol => pol[0].some(p => enFlota(p[0], p[1]))))
+                         && (!f || sin(b.n).includes(f) || sin(b.m).includes(f)))
+                .sort((a, b) => a.m.localeCompare(b.m, 'es') || a.n.localeCompare(b.n, 'es'));
+}
+function renderBarrios(){
+  state.horarios = state.horarios || {};
+  const lista = barriosVisibles();
+  const con = lista.filter(b => state.horarios[b.c]).length;
+  $('b-resumen').textContent = `${lista.length} barrios · ${con} con hora límite`;
+  $('b-lista').innerHTML = lista.map(b => `<div class="bl"><div class="n"><b>${esc(b.n)}</b><div class="hint">${esc(b.m)}</div></div>
+      <input type="time" data-c="${b.c}" value="${state.horarios[b.c] || ''}" title="Hora límite de entrega">
+      <button class="btn sm" data-ver="${b.c}">Ver</button></div>`).join('') || '<p class="hint">No hay barrios con ese filtro.</p>';
+  $('b-lista').querySelectorAll('input[type=time]').forEach(i => i.onchange = () => {
+    if(i.value) state.horarios[i.dataset.c] = i.value; else delete state.horarios[i.dataset.c];
+    guardar(); pintarBarrios(); renderBarrios();
+  });
+  $('b-lista').querySelectorAll('[data-ver]').forEach(x => x.onclick = () => {
+    const b = BARRIOS.find(y => y.c === x.dataset.ver);
+    map.fitBounds([[b.bb[0], b.bb[1]], [b.bb[2], b.bb[3]]], {maxZoom:16});
+  });
+  pintarBarrios();
+}
+function pintarBarrios(){
+  capaBarrios.clearLayers();
+  for(const b of barriosVisibles()){
+    const lim = (state.horarios || {})[b.c];
+    L.polygon(b.g, {color: lim ? '#7c3aed' : '#64748b', weight:1, fillOpacity: lim ? .18 : .04})
+      .bindTooltip(`${esc(b.n)}${lim ? ' · Límite ' + fmtHora(lim) : ' · sin hora límite'}`, {sticky:true})
+      .on('click', e => mapClick(e)).addTo(capaBarrios);
+  }
+}
+$('b-filtro').oninput = renderBarrios;
+$('b-mios').onchange = renderBarrios;
+$('b-todos').onclick = () => {
+  const v = $('b-todos-hora').value, lista = barriosVisibles();
+  if(!confirm(v ? `¿Poner hora límite ${fmtHora(v)} a los ${lista.length} barrios de la lista?` : `¿Quitar la hora límite de los ${lista.length} barrios de la lista?`)) return;
+  lista.forEach(b => { if(v) state.horarios[b.c] = v; else delete state.horarios[b.c]; });
+  guardar(); renderBarrios();
+};
 function render(){
   renderDestinos();
+  if(tabActual === 'barrios') renderBarrios();
   capaSectores.clearLayers();
   for(const s of misSectores()){
     L.polygon(s.puntos, {color:COLORES[s.cuadrante], weight:2, fillOpacity:.15})
@@ -482,6 +637,7 @@ function consultar(lat, lng, etiqueta, precision){
 
   let html = `<div class="card"><div class="hint">${esc(etiqueta || `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}</div>`;
   if(precision) html += `<div class="prec p-${precision.nivel}">${esc(precision.texto)}</div>`;
+  html += htmlBarrio(lat, lng);
   if(sec){
     html += `<div style="font-size:16px;font-weight:700;margin-top:4px">${esc(grupoDe(sec))}</div>
              <div class="big"><span class="badge b${sec.cuadrante}" style="font-size:20px">Cuadrante ${sec.cuadrante}</span></div>
@@ -799,7 +955,7 @@ $('publicar').onclick = async () => {
     cabecera = t.slice(0, t.indexOf('window.DATOS_BASE')).replace(/\/\/ Publicado desde la página.*\n/g, '');
   }catch(e){}
   const version = new Date().toISOString();
-  const datos = {version, sectores:state.sectores, farmacias:state.farmacias, flotas:state.flotas || [], pdvDestino:state.pdvDestino || {}};
+  const datos = {version, sectores:state.sectores, farmacias:state.farmacias, flotas:state.flotas || [], pdvDestino:state.pdvDestino || {}, horarios:state.horarios || {}};
   const js = cabecera + `// Publicado desde la página (botón Publicar cambios) el ${new Date().toLocaleString('es-CO')}\n` +
              'window.DATOS_BASE = ' + JSON.stringify(datos) + ';\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([js], {type:'text/javascript'}));
@@ -883,15 +1039,91 @@ $('borrar').onclick = () => {
 };
 
 /* ================= Pestañas ================= */
-let tabActual = 'consulta';
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   tabActual = b.dataset.tab;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['consulta','sectores','farmacias','ajustes'].forEach(t => $('tab-' + t).hidden = t !== tabActual);
+  ['consulta','sectores','farmacias','barrios','ajustes'].forEach(t => $('tab-' + t).hidden = t !== tabActual);
+  if(tabActual === 'barrios'){ capaBarrios.addTo(map); renderBarrios(); } else map.removeLayer(capaBarrios);
   if(modo === 'dibujar' && tabActual !== 'sectores') finDibujo();
   if(modo === 'editar' && tabActual !== 'sectores') finEdicion();
   if(modo === 'pick' && tabActual !== 'farmacias'){ modo = null; map.getContainer().style.cursor = ''; }
 });
+
+/* ================= Nube (Firebase) ================= */
+// Con firebase-config.js lleno: los datos viven en Firestore (documento app/datos), los PDV los leen en vivo
+// y solo los correos registrados en la colección "admins" pueden escribir (ver firestore.rules).
+var nube = {listo:false, admin:false, ref:null, auth:null, ultimo:'', timer:null};
+function cargarScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('No cargó ' + src)); document.head.appendChild(s); }); }
+const datosNube = () => JSON.parse(JSON.stringify({
+  sectores: JSON.stringify(state.sectores), farmacias: state.farmacias, flotas: state.flotas || [],
+  pdvDestino: state.pdvDestino || {}, horarios: state.horarios || {}
+}));
+function estadoNube(t){ $('nube-estado').textContent = t; }
+function subirNube(){
+  if(!NUBE || !nube.listo || !nube.admin) return;
+  clearTimeout(nube.timer);
+  estadoNube('· guardando...');
+  nube.timer = setTimeout(async () => {
+    const d = datosNube(); nube.ultimo = JSON.stringify(d);
+    try{
+      await nube.ref.set({...d, actualizado: firebase.firestore.FieldValue.serverTimestamp(), por: nube.auth.currentUser?.email || ''});
+      estadoNube('· ☁ guardado en la nube');
+    }catch(e){ estadoNube('· ⚠ no se pudo guardar: ' + e.message); }
+  }, 700);
+}
+function aplicarNube(d){
+  const actual = JSON.stringify({sectores:d.sectores, farmacias:d.farmacias, flotas:d.flotas || [], pdvDestino:d.pdvDestino || {}, horarios:d.horarios || {}});
+  if(actual === nube.ultimo) return;   // es el eco de lo que este navegador acaba de guardar
+  nube.ultimo = actual;
+  try{ state.sectores = JSON.parse(d.sectores || '[]'); }catch(e){ return; }
+  state.farmacias = d.farmacias || []; state.flotas = d.flotas || []; state.pdvDestino = d.pdvDestino || {}; state.horarios = d.horarios || {};
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+  if(modo === 'editar') finEdicion();
+  if(flota && listaFlotas().includes(flota)) render(); else pedirFlota();
+}
+async function iniciarNube(){
+  if(!NUBE) return;
+  document.body.classList.add('nube');
+  const v = 'https://www.gstatic.com/firebasejs/10.14.1/';
+  await cargarScript(v + 'firebase-app-compat.js');
+  await Promise.all([cargarScript(v + 'firebase-auth-compat.js'), cargarScript(v + 'firebase-firestore-compat.js')]);
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const db = firebase.firestore();
+  nube.auth = firebase.auth();
+  nube.ref = db.collection('app').doc('datos');
+  nube.ref.onSnapshot(snap => {
+    if(snap.metadata.hasPendingWrites) return;
+    nube.listo = true;
+    if(snap.exists) aplicarNube(snap.data());
+    else if(nube.admin){ estadoNube('· subiendo datos iniciales...'); subirNube(); }   // primera vez: se sube lo de datos.js
+  }, e => console.warn('Nube:', e));
+  nube.auth.onAuthStateChanged(async u => {
+    nube.admin = false;
+    if(u){
+      try{ nube.admin = (await db.collection('admins').doc(u.email.toLowerCase()).get()).exists; }catch(e){}
+      if(!nube.admin){ alert(`El correo ${u.email} no está autorizado como administrador.`); nube.auth.signOut(); }
+    }
+    $('admin-quien').textContent = nube.admin ? '· ' + u.email : '';
+    aplicarAdmin(nube.admin);
+    if(nube.admin && nube.listo){
+      const s = await nube.ref.get();
+      if(!s.exists){ estadoNube('· subiendo datos iniciales...'); subirNube(); } else estadoNube('· ☁ conectado');
+    }
+  });
+  // ?admin en el enlace abre el acceso de administrador
+  const url = new URL(location.href);
+  if(url.searchParams.has('admin')){ url.searchParams.delete('admin'); history.replaceState(null, '', url); if(!nube.auth.currentUser) $('modal-login').hidden = false; }
+}
+$('f-login').onsubmit = async e => {
+  e.preventDefault();
+  const st = $('login-status'); st.className = 'status'; st.textContent = 'Entrando...';
+  try{
+    await nube.auth.signInWithEmailAndPassword($('login-correo').value.trim(), $('login-clave').value);
+    $('modal-login').hidden = true; $('login-clave').value = ''; st.textContent = '';
+  }catch(err){ st.className = 'status err'; st.textContent = 'No se pudo entrar: revise correo y contraseña.'; }
+};
+$('login-cerrar').onclick = () => $('modal-login').hidden = true;
+iniciarNube().catch(e => console.warn('No se pudo conectar a Firebase:', e));
 
 /* ================= Inicio ================= */
 // cambiar a la flota sugerida y repetir la consulta
@@ -915,6 +1147,7 @@ function pedirFlota(){
 }
 $('flota-cambiar').onclick = pedirFlota;
 $('admin-salir').onclick = () => {
+  if(NUBE){ nube.auth.signOut(); return; }
   if(!confirm('Al salir, este navegador mostrará solo lo publicado. Los cambios que no haya publicado se perderán. ¿Salir de admin?')) return;
   localStorage.removeItem(ADMIN_KEY); location.reload();
 };
