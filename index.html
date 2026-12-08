@@ -117,6 +117,7 @@
     <button id="s-dibujar" class="btn pri">Dibujar sector en el mapa</button>
     <div id="s-editando" class="drawing" hidden>
       Arrastre los puntos blancos para mover las esquinas. Clic derecho sobre un punto para borrarlo.
+      Para agregar una esquina, haga clic o arrastre uno de los puntos pequeños grises que están en la mitad de cada lado.
       Las esquinas compartidas con otro sector se mueven juntas.
       <div class="row" style="margin-top:8px"><button id="s-listo" class="btn pri">Listo</button></div>
     </div>
@@ -772,6 +773,7 @@ function iman(lat, lng, ignorar){
   return mejor ? [mejor[0], mejor[1]] : [lat, lng];
 }
 // Edición de puntos: marcadores arrastrables; esquinas compartidas se mueven juntas
+const iconoMedio = L.divIcon({className:'', html:'<div style="width:10px;height:10px;background:#9ca3af;border:2px solid #fff;border-radius:50%;opacity:.9;box-shadow:0 0 2px rgba(0,0,0,.6)"></div>', iconSize:[10,10], iconAnchor:[5,5]});
 const iconoPunto = L.divIcon({className:'', html:'<div style="width:14px;height:14px;background:#fff;border:3px solid #111;border-radius:50%"></div>', iconSize:[14,14], iconAnchor:[7,7]});
 let sectorEditando = null;
 window.editarSector = id => {
@@ -807,6 +809,36 @@ window.editarSector = id => {
         if(s.puntos.length <= 3){ alert('Un sector necesita al menos 3 puntos.'); return; }
         s.puntos.splice(i, 1); guardar(); render(); pintar();
       });
+    });
+    // Puntos medios: clic o arrastre crea una esquina nueva en ese lado.
+    // Si otro sector comparte el mismo lado, la esquina se agrega también allá para que no queden huecos.
+    const igual = (a, b) => a[0] === b[0] && a[1] === b[1];
+    s.puntos.forEach((p, i) => {
+      const q = s.puntos[(i + 1) % s.puntos.length];
+      const medio = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const m = L.marker(medio, {icon:iconoMedio, draggable:true, zIndexOffset:-100})
+        .bindTooltip('Clic o arrastre para agregar una esquina', {direction:'top'}).addTo(capaDibujo);
+      const insertar = (lat, lng) => {
+        const nuevo = [lat, lng];
+        for(const o of state.sectores){
+          if(o === s) continue;
+          const n = o.puntos.length;
+          for(let k = 0; k < n; k++){
+            const a = o.puntos[k], b = o.puntos[(k + 1) % n];
+            if((igual(a, p) && igual(b, q)) || (igual(a, q) && igual(b, p))){ o.puntos.splice(k + 1, 0, [lat, lng]); break; }
+          }
+        }
+        s.puntos.splice(i + 1, 0, nuevo);
+        guardar(); render(); pintar();
+      };
+      let guia = null;
+      m.on('click', () => insertar(medio[0], medio[1]));
+      m.on('drag', e => {
+        const {lat, lng} = e.target.getLatLng();
+        if(guia) guia.setLatLngs([p, [lat, lng], q]);
+        else guia = L.polyline([p, [lat, lng], q], {color:'#111', dashArray:'4 4', weight:2}).addTo(capaDibujo);
+      });
+      m.on('dragend', e => { const {lat, lng} = e.target.getLatLng(); const pg = iman(lat, lng); insertar(pg[0], pg[1]); });
     });
   };
   pintar();
