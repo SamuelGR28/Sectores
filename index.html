@@ -773,8 +773,10 @@ function iman(lat, lng, ignorar){
 }
 // Edición de puntos: marcadores arrastrables; esquinas compartidas se mueven juntas
 const iconoPunto = L.divIcon({className:'', html:'<div style="width:14px;height:14px;background:#fff;border:3px solid #111;border-radius:50%"></div>', iconSize:[14,14], iconAnchor:[7,7]});
+let sectorEditando = null;
 window.editarSector = id => {
   if(modo === 'dibujar') finDibujo();
+  sectorEditando = id;
   const s = state.sectores.find(x => x.id === id);
   modo = 'editar';
   $('s-editando').hidden = false; $('s-dibujar').hidden = true;
@@ -1059,13 +1061,16 @@ const datosNube = () => JSON.parse(JSON.stringify({
   sectores: JSON.stringify(state.sectores), farmacias: state.farmacias, flotas: state.flotas || [],
   pdvDestino: state.pdvDestino || {}, horarios: state.horarios || {}
 }));
+// JSON con las claves ordenadas: Firestore devuelve los campos en otro orden que el guardado
+const jsonEstable = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
 function estadoNube(t){ $('nube-estado').textContent = t; }
 function subirNube(){
   if(!NUBE || !nube || !nube.listo || !nube.admin) return;   // nube aún no iniciada al cargar
   clearTimeout(nube.timer);
   estadoNube('· guardando...');
   nube.timer = setTimeout(async () => {
-    const d = datosNube(); nube.ultimo = JSON.stringify(d);
+    const d = datosNube(); nube.ultimo = jsonEstable(d);
     try{
       await nube.ref.set({...d, actualizado: firebase.firestore.FieldValue.serverTimestamp(), por: nube.auth.currentUser?.email || ''});
       estadoNube('· ☁ guardado en la nube');
@@ -1073,14 +1078,16 @@ function subirNube(){
   }, 700);
 }
 function aplicarNube(d){
-  const actual = JSON.stringify({sectores:d.sectores, farmacias:d.farmacias, flotas:d.flotas || [], pdvDestino:d.pdvDestino || {}, horarios:d.horarios || {}});
+  const actual = jsonEstable({sectores:d.sectores, farmacias:d.farmacias || [], flotas:d.flotas || [], pdvDestino:d.pdvDestino || {}, horarios:d.horarios || {}});
   if(actual === nube.ultimo) return;   // es el eco de lo que este navegador acaba de guardar
   nube.ultimo = actual;
   try{ state.sectores = JSON.parse(d.sectores || '[]'); }catch(e){ return; }
   state.farmacias = d.farmacias || []; state.flotas = d.flotas || []; state.pdvDestino = d.pdvDestino || {}; state.horarios = d.horarios || {};
   localStorage.setItem(LS_KEY, JSON.stringify(state));
-  if(modo === 'editar') finEdicion();
+  const editando = modo === 'editar' ? sectorEditando : null;
+  if(editando) finEdicion();
   if(flota && listaFlotas().includes(flota)) render(); else pedirFlota();
+  if(editando && state.sectores.some(s => s.id === editando)) editarSector(editando);
 }
 async function iniciarNube(){
   if(!NUBE) return;
